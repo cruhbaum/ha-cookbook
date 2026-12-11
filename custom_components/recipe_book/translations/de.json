@@ -1,0 +1,31 @@
+{
+  "config": {
+    "step": { "user": { "title": "Kochbuch", "description": "Kochbuch-Integration einrichten?" } },
+    "abort": { "single_instance_allowed": "Das Kochbuch ist bereits eingerichtet." }
+  },
+  "services": {
+    "add_from_instagram": {
+      "name": "Rezept aus Instagram hinzufügen",
+      "description": "Liest die Caption eines Instagram-Reels und legt sie als Rezept an.",
+      "fields": {
+        "url": { "name": "Link", "description": "Link zum Reel oder Post." },
+        "tags": { "name": "Tags", "description": "Zusätzliche Tags." }
+      }
+    },
+    "add_recipe": {
+      "name": "Rezept manuell hinzufügen",
+      "description": "Legt ein Rezept aus einem eingefügten Text an.",
+      "fields": {
+        "caption": { "name": "Text", "description": "Rezepttext oder Caption." },
+        "title": { "name": "Titel", "description": "Optionaler Titel." },
+        "source_url": { "name": "Quelle", "description": "Optionaler Link." },
+        "tags": { "name": "Tags", "description": "Tags." }
+      }
+    },
+    "delete_recipe": {
+      "name": "Rezept löschen",
+      "description": "Löscht ein Rezept anhand seiner ID.",
+      "fields": { "recipe_id": { "name": "Rezept-ID", "description": "ID des Rezepts." } }
+    }
+  }
+}

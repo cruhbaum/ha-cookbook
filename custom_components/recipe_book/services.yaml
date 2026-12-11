@@ -1,0 +1,40 @@
+add_from_instagram:
+  fields:
+    url:
+      required: true
+      example: "https://www.instagram.com/reel/ABC123xyz/"
+      selector:
+        text:
+    tags:
+      required: false
+      selector:
+        text:
+          multiple: true
+
+add_recipe:
+  fields:
+    caption:
+      required: true
+      selector:
+        text:
+          multiline: true
+    title:
+      required: false
+      selector:
+        text:
+    source_url:
+      required: false
+      selector:
+        text:
+    tags:
+      required: false
+      selector:
+        text:
+          multiple: true
+
+delete_recipe:
+  fields:
+    recipe_id:
+      required: true
+      selector:
+        text:

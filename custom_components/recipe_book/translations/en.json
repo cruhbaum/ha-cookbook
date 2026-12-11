@@ -1,0 +1,6 @@
+{
+  "config": {
+    "step": { "user": { "title": "Cookbook", "description": "Set up the cookbook integration?" } },
+    "abort": { "single_instance_allowed": "The cookbook is already set up." }
+  }
+}
