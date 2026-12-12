@@ -1,17 +1,22 @@
 """Caption eines öffentlichen Instagram-Reels/Posts auslesen.
 
-Es wird kein Login und keine Instagram-API verwendet. Zuerst wird die
-Embed-Seite abgefragt, danach die og:description als Fallback.
+Es wird kein Login und keine offizielle Instagram-API verwendet. Reihenfolge:
+1. yt-dlp (pflegt die Instagram-Anpassungen laufend)
+2. Embed-Seite
+3. og:description
 Instagram kann das jederzeit blockieren oder ändern.
 """
 from __future__ import annotations
 
 import html
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
 from homeassistant.exceptions import HomeAssistantError
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 SHORTCODE_RE = re.compile(
     r"instagram\.com/(?:[\w.]+/)?(?:reels?|p|tv)/([A-Za-z0-9_-]+)", re.I
@@ -95,12 +100,45 @@ async def _get(session: ClientSession, url: str) -> str | None:
         return None
 
 
-async def fetch_caption(session: ClientSession, url: str) -> dict[str, Any]:
-    """Gibt {"shortcode", "author", "caption"} zurück oder wirft InstagramError."""
-    code = extract_shortcode(url)
+def _ytdlp_extract(url: str) -> tuple[str, str] | None:
+    """(Autor, Caption) per yt-dlp, blockierend -> im Executor ausführen."""
+    try:
+        from yt_dlp import YoutubeDL
+    except ImportError:
+        return None
+    opts = {
+        "skip_download": True,
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "socket_timeout": 15,
+    }
+    try:
+        with YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception:  # noqa: BLE001 - yt-dlp wirft viele Fehlertypen
+        return None
+    caption = (info or {}).get("description") or ""
+    if not caption.strip():
+        return None
+    author = info.get("channel") or info.get("uploader") or ""
+    return author, caption.strip()
 
-    page = await _get(session, f"https://www.instagram.com/reel/{code}/embed/captioned/")
-    result = parse_embed(page) if page else None
+
+async def fetch_caption(hass: "HomeAssistant", url: str) -> dict[str, Any]:
+    """Gibt {"shortcode", "author", "caption"} zurück oder wirft InstagramError."""
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    code = extract_shortcode(url)
+    session = async_get_clientsession(hass)
+
+    result = await hass.async_add_executor_job(
+        _ytdlp_extract, f"https://www.instagram.com/reel/{code}/"
+    )
+
+    if result is None:
+        page = await _get(session, f"https://www.instagram.com/reel/{code}/embed/captioned/")
+        result = parse_embed(page) if page else None
 
     if result is None:
         page = await _get(session, f"https://www.instagram.com/reel/{code}/")

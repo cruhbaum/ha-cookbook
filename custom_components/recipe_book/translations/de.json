@@ -1,31 +1,109 @@
 {
   "config": {
-    "step": { "user": { "title": "Kochbuch", "description": "Kochbuch-Integration einrichten?" } },
-    "abort": { "single_instance_allowed": "Das Kochbuch ist bereits eingerichtet." }
+    "step": {
+      "user": {
+        "title": "Kochbuch",
+        "description": "Kochbuch-Integration einrichten?"
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Das Kochbuch ist bereits eingerichtet."
+    }
   },
   "services": {
     "add_from_instagram": {
       "name": "Rezept aus Instagram hinzufügen",
       "description": "Liest die Caption eines Instagram-Reels und legt sie als Rezept an.",
       "fields": {
-        "url": { "name": "Link", "description": "Link zum Reel oder Post." },
-        "tags": { "name": "Tags", "description": "Zusätzliche Tags." }
+        "url": {
+          "name": "Link",
+          "description": "Link zum Reel oder Post."
+        },
+        "tags": {
+          "name": "Tags",
+          "description": "Zusätzliche Tags."
+        },
+        "servings": {
+          "name": "Portionen",
+          "description": "Für wie viele Portionen das Rezept ist (sonst wird es erkannt oder 4 genommen)."
+        }
       }
     },
     "add_recipe": {
       "name": "Rezept manuell hinzufügen",
       "description": "Legt ein Rezept aus einem eingefügten Text an.",
       "fields": {
-        "caption": { "name": "Text", "description": "Rezepttext oder Caption." },
-        "title": { "name": "Titel", "description": "Optionaler Titel." },
-        "source_url": { "name": "Quelle", "description": "Optionaler Link." },
-        "tags": { "name": "Tags", "description": "Tags." }
+        "caption": {
+          "name": "Text",
+          "description": "Rezepttext oder Caption."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Optionaler Titel."
+        },
+        "source_url": {
+          "name": "Quelle",
+          "description": "Optionaler Link."
+        },
+        "tags": {
+          "name": "Tags",
+          "description": "Tags."
+        },
+        "servings": {
+          "name": "Portionen",
+          "description": "Für wie viele Portionen das Rezept ist (sonst wird es erkannt oder 4 genommen)."
+        }
       }
     },
     "delete_recipe": {
       "name": "Rezept löschen",
       "description": "Löscht ein Rezept anhand seiner ID.",
-      "fields": { "recipe_id": { "name": "Rezept-ID", "description": "ID des Rezepts." } }
+      "fields": {
+        "recipe_id": {
+          "name": "Rezept-ID",
+          "description": "ID des Rezepts."
+        }
+      }
+    },
+    "update_recipe": {
+      "name": "Rezept ändern",
+      "description": "Ändert Titel oder Basis-Portionen eines Rezepts.",
+      "fields": {
+        "recipe_id": {
+          "name": "Rezept-ID",
+          "description": "ID des Rezepts."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Neuer Titel."
+        },
+        "servings": {
+          "name": "Portionen",
+          "description": "Neue Basis-Portionen (Mengen werden nicht verändert)."
+        }
+      }
+    },
+    "add_to_todo": {
+      "name": "Zutaten auf To-do-Liste setzen",
+      "description": "Überträgt die Zutaten (auf die gewünschte Portionszahl umgerechnet) in eine To-do-Liste.",
+      "fields": {
+        "recipe_id": {
+          "name": "Rezept-ID",
+          "description": "ID des Rezepts."
+        },
+        "entity_id": {
+          "name": "To-do-Liste",
+          "description": "Ziel-Liste, z. B. todo.shopping_list."
+        },
+        "servings": {
+          "name": "Portionen",
+          "description": "Gewünschte Portionen (Standard: Basis des Rezepts)."
+        },
+        "indexes": {
+          "name": "Auswahl",
+          "description": "Optional: Positionen der Zutaten (ab 0), die übertragen werden sollen."
+        }
+      }
     }
   }
 }

@@ -7,7 +7,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
-from .const import STORAGE_KEY, STORAGE_VERSION
+from .const import DEFAULT_SERVINGS, STORAGE_KEY, STORAGE_VERSION
 
 
 class RecipeStore:
@@ -19,6 +19,8 @@ class RecipeStore:
     async def async_load(self) -> None:
         data = await self._store.async_load()
         self.recipes = (data or {}).get("recipes", {})
+        for recipe in self.recipes.values():
+            recipe.setdefault("servings", DEFAULT_SERVINGS)
 
     @callback
     def _changed(self) -> None:
@@ -48,5 +50,14 @@ class RecipeStore:
     def delete(self, recipe_id: str) -> bool:
         if self.recipes.pop(recipe_id, None) is None:
             return False
+        self._changed()
+        return True
+
+    @callback
+    def update(self, recipe_id: str, changes: dict[str, Any]) -> bool:
+        recipe = self.recipes.get(recipe_id)
+        if recipe is None:
+            return False
+        recipe.update(changes)
         self._changed()
         return True

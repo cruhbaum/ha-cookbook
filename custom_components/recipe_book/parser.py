@@ -6,6 +6,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from .const import DEFAULT_SERVINGS
+
 ING_HEADER = re.compile(
     r"^\W*(zutaten|ingredients|du brauchst|das brauchst du|einkaufsliste)\b", re.I
 )
@@ -17,6 +19,18 @@ INS_HEADER = re.compile(
 HASHTAG = re.compile(r"#(\w+)", re.UNICODE)
 ING_BULLET = re.compile(r"^[\s\-–—•*·▪▫✅👉🔸🔹]+")
 INS_BULLET = re.compile(r"^\s*(?:\d+\s*[.):]|[\-–—•*·▪▫✅👉🔸🔹])\s*")
+
+
+_SERV_1 = re.compile(r"(\d{1,2})(?!\d)\s*(?:portionen?|personen?|servings?|people|persons?)\b", re.I)
+_SERV_2 = re.compile(r"\b(?:serves|makes|yields?)\s*(\d{1,2})(?!\d)", re.I)
+
+
+def detect_servings(text: str) -> int | None:
+    for rx in (_SERV_1, _SERV_2):
+        m = rx.search(text)
+        if m and 1 <= int(m[1]) <= 100:
+            return int(m[1])
+    return None
 
 
 def parse_caption(caption: str, author: str = "") -> dict[str, Any]:
@@ -76,6 +90,7 @@ def build_recipe(
     shortcode: str = "",
     extra_tags: list[str] | None = None,
     title: str | None = None,
+    servings: int | None = None,
 ) -> dict[str, Any]:
     parsed = parse_caption(caption, author)
     if title:
@@ -87,6 +102,7 @@ def build_recipe(
         "source_url": source_url,
         "author": author,
         "caption": caption,
+        "servings": servings or detect_servings(caption) or DEFAULT_SERVINGS,
         "created": datetime.now(timezone.utc).isoformat(),
         **parsed,
     }

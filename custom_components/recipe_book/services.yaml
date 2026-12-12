@@ -5,6 +5,13 @@ add_from_instagram:
       example: "https://www.instagram.com/reel/ABC123xyz/"
       selector:
         text:
+    servings:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
     tags:
       required: false
       selector:
@@ -26,11 +33,36 @@ add_recipe:
       required: false
       selector:
         text:
+    servings:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
     tags:
       required: false
       selector:
         text:
           multiple: true
+
+update_recipe:
+  fields:
+    recipe_id:
+      required: true
+      selector:
+        text:
+    title:
+      required: false
+      selector:
+        text:
+    servings:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
 
 delete_recipe:
   fields:
@@ -38,3 +70,26 @@ delete_recipe:
       required: true
       selector:
         text:
+
+add_to_todo:
+  fields:
+    recipe_id:
+      required: true
+      selector:
+        text:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: todo
+    servings:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+    indexes:
+      required: false
+      selector:
+        object:

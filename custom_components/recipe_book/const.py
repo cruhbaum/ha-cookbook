@@ -13,3 +13,7 @@ SERVICE_DELETE_RECIPE = "delete_recipe"
 
 PANEL_URL = "kochbuch"
 STATIC_URL = "/recipe_book_static"
+
+DEFAULT_SERVINGS = 4
+SERVICE_UPDATE_RECIPE = "update_recipe"
+SERVICE_ADD_TO_TODO = "add_to_todo"
