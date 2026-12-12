@@ -67,7 +67,7 @@
     },
     "update_recipe": {
       "name": "Rezept ändern",
-      "description": "Ändert Titel oder Basis-Portionen eines Rezepts.",
+      "description": "Ändert ein Rezept. Nur die angegebenen Felder werden überschrieben.",
       "fields": {
         "recipe_id": {
           "name": "Rezept-ID",
@@ -80,6 +80,22 @@
         "servings": {
           "name": "Portionen",
           "description": "Neue Basis-Portionen (Mengen werden nicht verändert)."
+        },
+        "description": {
+          "name": "Beschreibung",
+          "description": "Einleitungstext."
+        },
+        "ingredients": {
+          "name": "Zutaten",
+          "description": "Ersetzt die komplette Zutatenliste."
+        },
+        "instructions": {
+          "name": "Zubereitung",
+          "description": "Ersetzt alle Zubereitungsschritte."
+        },
+        "tags": {
+          "name": "Tags",
+          "description": "Ersetzt alle Tags."
         }
       }
     },

@@ -13,13 +13,17 @@ Sammelt Rezepte aus Instagram-Reels. Link rein, Caption wird gelesen und als Rez
 |---|---|
 | `recipe_book.add_from_instagram` | `url`, optional `servings`, `tags` – liest die Caption und legt das Rezept an |
 | `recipe_book.add_recipe` | `caption`, optional `title`, `servings`, `source_url`, `tags` – manuell, ohne Instagram |
-| `recipe_book.update_recipe` | `recipe_id`, optional `title`, `servings` (Basis-Portionen) |
+| `recipe_book.update_recipe` | `recipe_id`, optional `title`, `description`, `servings`, `ingredients`, `instructions`, `tags` – nur angegebene Felder werden überschrieben |
 | `recipe_book.add_to_todo` | `recipe_id`, `entity_id` (z. B. `todo.shopping_list`), optional `servings`, `indexes` |
 | `recipe_book.delete_recipe` | `recipe_id` |
 
 Beide `add_*`-Services und `add_to_todo` liefern eine Response zurück. Zusätzlich gibt es die Events
 `recipe_book_recipe_added` / `recipe_book_recipe_deleted` und den Sensor `sensor.kochbuch_rezepte`
 (Anzahl, Attribut `titles`). Gespeichert wird in `.storage/recipe_book.recipes`.
+
+## Rezepte bearbeiten
+Im Panel öffnet „Bearbeiten“ ein Formular für Titel, Portionen, Beschreibung, Zutaten (eine pro Zeile), Zubereitung (ein Schritt pro Zeile) und Tags.
+Das ist auch hilfreich, wenn die automatische Erkennung die Caption nicht sauber getrennt hat.
 
 ## Portionen
 Pro Rezept gibt es eine Basis-Portionszahl. Sie wird beim Anlegen angegeben. Fehlt die Angabe, wird sie aus

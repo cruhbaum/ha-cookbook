@@ -47,8 +47,17 @@ ADD_SCHEMA = vol.Schema(
         vol.Optional("tags", default=[]): TAGS,
     }
 )
+LINES = vol.All(cv.ensure_list, [cv.string])
 UPDATE_SCHEMA = vol.Schema(
-    {vol.Required("recipe_id"): cv.string, vol.Optional("title"): cv.string, vol.Optional("servings"): SERVINGS}
+    {
+        vol.Required("recipe_id"): cv.string,
+        vol.Optional("title"): vol.All(cv.string, vol.Length(min=1)),
+        vol.Optional("description"): cv.string,
+        vol.Optional("servings"): SERVINGS,
+        vol.Optional("ingredients"): LINES,
+        vol.Optional("instructions"): LINES,
+        vol.Optional("tags"): LINES,
+    }
 )
 DELETE_SCHEMA = vol.Schema({vol.Required("recipe_id"): cv.string})
 TODO_SCHEMA = vol.Schema(
@@ -107,7 +116,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     async def update_recipe(call: ServiceCall) -> None:
         _get(call.data["recipe_id"])
-        changes = {k: call.data[k] for k in ("title", "servings") if k in call.data}
+        changes: dict = {}
+        for key in ("title", "servings"):
+            if key in call.data:
+                changes[key] = call.data[key]
+        if "description" in call.data:
+            changes["description"] = call.data["description"].strip()
+        for key in ("ingredients", "instructions"):
+            if key in call.data:
+                changes[key] = [l.strip() for l in call.data[key] if l.strip()]
+        if "tags" in call.data:
+            changes["tags"] = sorted({t.strip().lstrip("#").lower() for t in call.data["tags"] if t.strip().lstrip("#")})
         store.update(call.data["recipe_id"], changes)
 
     async def delete_recipe(call: ServiceCall) -> None:

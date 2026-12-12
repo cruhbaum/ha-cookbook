@@ -56,6 +56,11 @@ update_recipe:
       required: false
       selector:
         text:
+    description:
+      required: false
+      selector:
+        text:
+          multiline: true
     servings:
       required: false
       selector:
@@ -63,6 +68,21 @@ update_recipe:
           min: 1
           max: 100
           mode: box
+    ingredients:
+      required: false
+      selector:
+        text:
+          multiple: true
+    instructions:
+      required: false
+      selector:
+        text:
+          multiple: true
+    tags:
+      required: false
+      selector:
+        text:
+          multiple: true
 
 delete_recipe:
   fields:

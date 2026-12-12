@@ -9,6 +9,7 @@ class RecipeBookPanel extends HTMLElement {
     if (first) {
       this._ui = {};
       this._open = new Set();
+      this._edit = new Set();
       this._build();
       this._load();
     }
@@ -39,6 +40,9 @@ class RecipeBookPanel extends HTMLElement {
         .ings li{padding:3px 0}.ings label{cursor:pointer}
         .servings{display:flex;gap:10px;align-items:center;margin:10px 0;flex-wrap:wrap}
         details.manual{margin:8px 0}
+        .edit label{display:block;margin:10px 0 4px;font-weight:600}
+        .edit input,.edit textarea{width:100%}.edit textarea{min-height:110px}
+        .edit input.num{width:120px}
       </style>
       <div class="rb">
         <h1>🍳 Kochbuch</h1>
@@ -137,6 +141,7 @@ class RecipeBookPanel extends HTMLElement {
     const list = this.querySelector("#list");
     list.innerHTML = items.length
       ? items.map((r) => {
+          if (this._edit.has(r.id)) return this._editHtml(r);
           const st = this._state(r);
           const hasIng = r.ingredients.length > 0;
           return `
@@ -158,10 +163,31 @@ class RecipeBookPanel extends HTMLElement {
           ${r.instructions.length ? `<h3>Zubereitung</h3><ol>${r.instructions.map((i) => `<li>${esc(i)}</li>`).join("")}</ol>` : ""}
           ${!hasIng && !r.instructions.length ? `<pre style="white-space:pre-wrap;font:inherit">${esc(r.caption)}</pre>` : ""}
           <div>${(r.tags || []).map((t) => `<span class="tag">#${esc(t)}</span>`).join("")}</div>
-          <div class="row" style="margin-top:8px"><button class="del" data-act="del">Löschen</button></div>
+          <div class="row" style="margin-top:8px"><button class="sec" data-act="edit">Bearbeiten</button><button class="del" data-act="del">Löschen</button></div>
         </details></div>`;
         }).join("")
       : `<p class="muted">Keine Rezepte gefunden.</p>`;
+  }
+
+  _editHtml(r) {
+    const lines = (a) => esc((a || []).join("\n"));
+    return `
+        <div class="card" data-id="${esc(r.id)}"><details open>
+          <summary>${esc(r.title)} <span class="muted">(Bearbeiten)</span></summary>
+          <div class="edit">
+            <label>Titel</label><input class="e-title" value="${esc(r.title)}">
+            <label>Portionen (für die die Mengen unten gelten)</label>
+            <input class="e-serv num" type="number" min="1" max="100" value="${r.servings}">
+            <label>Beschreibung</label><textarea class="e-desc">${esc(r.description)}</textarea>
+            <label>Zutaten (eine pro Zeile)</label><textarea class="e-ing">${lines(r.ingredients)}</textarea>
+            <label>Zubereitung (ein Schritt pro Zeile)</label><textarea class="e-ins">${lines(r.instructions)}</textarea>
+            <label>Tags (mit Komma getrennt)</label><input class="e-tags" value="${esc((r.tags || []).join(", "))}">
+            <div class="row" style="margin-top:12px">
+              <button data-act="save">Speichern</button>
+              <button class="sec" data-act="cancel">Abbrechen</button>
+            </div>
+          </div>
+        </details></div>`;
   }
 
   _recipeOf(el) {
@@ -201,6 +227,33 @@ class RecipeBookPanel extends HTMLElement {
       const indexes = st.ings.map((_, i) => i).filter((i) => !st.off.has(i));
       if (!indexes.length) return this._flash("Keine Zutaten ausgewählt.", true);
       await this._call("add_to_todo", { recipe_id: r.id, entity_id: entity, servings: st.servings, indexes }, null, `✓ ${indexes.length} Zutaten übertragen`);
+    } else if (act === "edit") {
+      this._edit.add(r.id);
+      this._open.add(r.id);
+      this._renderList();
+    } else if (act === "cancel") {
+      this._edit.delete(r.id);
+      this._renderList();
+    } else if (act === "save") {
+      const v = (c) => card.querySelector(c).value;
+      const lines = (c) => v(c).split("\n").map((l) => l.trim()).filter(Boolean);
+      const servings = Math.round(Number(v(".e-serv")));
+      if (!v(".e-title").trim()) return this._flash("Der Titel darf nicht leer sein.", true);
+      if (!(servings >= 1 && servings <= 100)) return this._flash("Portionen müssen zwischen 1 und 100 liegen.", true);
+      const data = {
+        recipe_id: r.id,
+        title: v(".e-title").trim(),
+        servings,
+        description: v(".e-desc"),
+        ingredients: lines(".e-ing"),
+        instructions: lines(".e-ins"),
+        tags: v(".e-tags").split(",").map((t) => t.trim()).filter(Boolean),
+      };
+      if (await this._call("update_recipe", data, null, "✓ Rezept gespeichert")) {
+        this._edit.delete(r.id);
+        delete this._ui[r.id];
+        await this._load();
+      }
     } else if (act === "del") {
       if (confirm("Rezept wirklich löschen?") && (await this._call("delete_recipe", { recipe_id: r.id }, null))) await this._load();
     }
