@@ -143,3 +143,44 @@ translate_recipe:
       example: "de"
       selector:
         text:
+
+add_to_meal_plan:
+  fields:
+    recipe_id:
+      required: true
+      selector:
+        text:
+    slot:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 5
+          mode: box
+    servings:
+      required: false
+      selector:
+        number:
+          min: 1
+          max: 100
+          mode: box
+
+remove_from_meal_plan:
+  fields:
+    slot:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 5
+          mode: box
+
+clear_meal_plan:
+
+meal_plan_to_todo:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: todo

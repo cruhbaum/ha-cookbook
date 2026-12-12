@@ -33,7 +33,14 @@ class RecipeCountSensor(SensorEntity):
     @property
     def extra_state_attributes(self) -> dict:
         # Nur Titel, damit das Attribut klein bleibt.
-        return {"titles": [r["title"] for r in self._store.sorted_recipes()][:50]}
+        recipes = self._store.recipes
+        return {
+            "titles": [r["title"] for r in self._store.sorted_recipes()][:50],
+            "meal_plan": [
+                recipes[p["recipe_id"]]["title"] if p and p["recipe_id"] in recipes else None
+                for p in self._store.plan
+            ],
+        }
 
     async def async_added_to_hass(self) -> None:
         @callback

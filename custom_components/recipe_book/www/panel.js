@@ -10,9 +10,43 @@ class RecipeBookPanel extends HTMLElement {
       this._ui = {};
       this._open = new Set();
       this._edit = new Set();
+      this._tab = "recipes";
+      this._plan = [];
       this._build();
       this._load();
     }
+    this._subscribe();
+  }
+  connectedCallback() {
+    this._connected = true;
+    this._subscribe();
+  }
+  disconnectedCallback() {
+    this._connected = false;
+    clearTimeout(this._timer);
+    if (this._unsub) {
+      this._unsub();
+      this._unsub = null;
+    }
+  }
+  async _subscribe() {
+    if (!this._hass || !this._connected || this._unsub || this._subscribing) return;
+    this._subscribing = true;
+    try {
+      this._unsub = await this._hass.connection.subscribeEvents(() => this._scheduleReload(), "recipe_book_updated");
+    } catch (e) {
+      /* Live-Updates sind optional */
+    }
+    this._subscribing = false;
+    if (!this._connected && this._unsub) this.disconnectedCallback();
+  }
+  _scheduleReload() {
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => {
+      // Während der Bearbeitung nicht neu zeichnen, sonst gehen Eingaben verloren.
+      if (this._edit.size) this._pending = true;
+      else this._load();
+    }, 250);
   }
   set narrow(_) {}
   set panel(_) {}
@@ -40,12 +74,23 @@ class RecipeBookPanel extends HTMLElement {
         .ings li{padding:3px 0}.ings label{cursor:pointer}
         .servings{display:flex;gap:10px;align-items:center;margin:10px 0;flex-wrap:wrap}
         details.manual{margin:8px 0}
+        .tabs{display:flex;gap:4px;border-bottom:1px solid var(--divider-color);margin-bottom:12px}
+        .tabs button{background:none;color:var(--primary-text-color);border-radius:8px 8px 0 0;opacity:.7}
+        .tabs button.active{opacity:1;border-bottom:3px solid var(--primary-color);font-weight:600}
+        .slot b.day{width:100px;flex:none}
+        .lnk{cursor:pointer;color:var(--primary-color);text-decoration:underline;flex:1;min-width:120px}
         .edit label{display:block;margin:10px 0 4px;font-weight:600}
         .edit input,.edit textarea{width:100%}.edit textarea{min-height:110px}
         .edit input.num{width:120px}
       </style>
       <div class="rb">
         <h1>🍳 Kochbuch</h1>
+        <div class="tabs">
+          <button data-tab="recipes" class="active">Rezepte</button>
+          <button data-tab="plan">Wochenplan</button>
+        </div>
+        <div class="msg" id="msg"></div>
+        <div id="v-recipes">
         <div class="row">
           <input id="url" placeholder="Instagram-Reel-Link einfügen …">
           <input id="sv" class="num" type="number" min="1" max="100" placeholder="Portionen">
@@ -56,19 +101,22 @@ class RecipeBookPanel extends HTMLElement {
           <textarea id="mtext" placeholder="Rezepttext / Caption"></textarea>
           <div class="row"><button id="madd">Rezept anlegen</button></div>
         </details>
-        <div class="msg" id="msg"></div>
         <div class="row"><input id="q" placeholder="Suchen …"></div>
         <div id="list"></div>
+        </div>
+        <div id="v-plan" hidden><div id="plan"></div></div>
       </div>`;
     const $ = (id) => this.querySelector("#" + id);
     const num = (id) => (Number($(id).value) > 0 ? { servings: Number($(id).value) } : {});
-    $("add").onclick = () =>
-      this._call("add_from_instagram", { url: $("url").value.trim(), ...num("sv"), language: this._hass.language }, () => {
+    $("add").onclick = async () => {
+      const ok = await this._call("add_from_instagram", { url: $("url").value.trim(), ...num("sv"), language: this._hass.language }, () => {
         $("url").value = "";
         $("sv").value = "";
       });
-    $("madd").onclick = () =>
-      this._call(
+      if (ok) await this._load(true);
+    };
+    $("madd").onclick = async () => {
+      const ok = await this._call(
         "add_recipe",
         { caption: $("mtext").value, ...($("mtitle").value ? { title: $("mtitle").value } : {}), ...num("msv"), language: this._hass.language },
         () => {
@@ -77,6 +125,10 @@ class RecipeBookPanel extends HTMLElement {
           $("msv").value = "";
         }
       );
+      if (ok) await this._load(true);
+    };
+    this.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => this._setTab(b.dataset.tab)));
+    $("plan").addEventListener("click", (e) => this._onPlanClick(e));
     $("q").oninput = () => this._renderList();
 
     const list = $("list");
@@ -104,12 +156,17 @@ class RecipeBookPanel extends HTMLElement {
     }
   }
 
-  async _load() {
+  async _load(openNew = false) {
+    const before = new Set((this._recipes || []).map((r) => r.id));
     const res = await this._hass.callWS({ type: "recipe_book/list" });
     this._recipes = res.recipes;
+    this._plan = res.plan || [];
+    this._pending = false;
+    if (openNew) this._recipes.filter((r) => !before.has(r.id)).forEach((r) => this._open.add(r.id));
     const ids = new Set(this._recipes.map((r) => r.id));
     Object.keys(this._ui).forEach((k) => !ids.has(k) && delete this._ui[k]);
     this._renderList();
+    this._renderPlan();
   }
 
   _state(r) {
@@ -166,10 +223,83 @@ class RecipeBookPanel extends HTMLElement {
           ${!hasIng && !r.instructions.length ? `<pre style="white-space:pre-wrap;font:inherit">${esc(r.caption)}</pre>` : ""}
           `}
           <div>${(r.tags || []).map((t) => `<span class="tag">#${esc(t)}</span>`).join("")}</div>
-          <div class="row" style="margin-top:8px">${r.original ? `<button class="sec" data-act="orig">${st.showOrig ? "Übersetzung anzeigen" : "Original anzeigen"}</button>` : ""}<button class="sec" data-act="translate">Übersetzen</button><button class="sec" data-act="edit">Bearbeiten</button><button class="del" data-act="del">Löschen</button></div>
+          <div class="row" style="margin-top:8px">${r.original ? `<button class="sec" data-act="orig">${st.showOrig ? "Übersetzung anzeigen" : "Original anzeigen"}</button>` : ""}<button class="sec" data-act="plan">Zum Wochenplan</button><button class="sec" data-act="translate">Übersetzen</button><button class="sec" data-act="edit">Bearbeiten</button><button class="del" data-act="del">Löschen</button></div>
         </details></div>`;
         }).join("")
       : `<p class="muted">Keine Rezepte gefunden.</p>`;
+  }
+
+  _setTab(tab) {
+    this._tab = tab;
+    this.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+    this.querySelector("#v-recipes").hidden = tab !== "recipes";
+    this.querySelector("#v-plan").hidden = tab !== "plan";
+    this._flash("");
+  }
+
+  _renderPlan() {
+    const DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag"];
+    const byId = Object.fromEntries((this._recipes || []).map((r) => [r.id, r]));
+    const options = (this._recipes || []).map((r) => `<option value="${esc(r.id)}">${esc(r.title)}</option>`).join("");
+    const rows = this._plan.map((p, i) => {
+      const r = p && byId[p.recipe_id];
+      const label = `<b class="day">${DAYS[i] || "Platz " + (i + 1)}</b>`;
+      if (!r) {
+        return `<div class="card slot" data-slot="${i + 1}"><div class="row">${label}
+          ${options
+            ? `<select class="psel"><option value="">Rezept wählen …</option>${options}</select><button data-act="padd">Hinzufügen</button>`
+            : `<span class="muted">Noch keine Rezepte vorhanden.</span>`}</div></div>`;
+      }
+      return `<div class="card slot" data-slot="${i + 1}" data-id="${esc(r.id)}"><div class="row">${label}
+          <a class="lnk" data-act="show">${esc(r.title)}</a>
+          <button class="step sec" data-act="pdec">−</button><span><b>${p.servings}</b> Portionen</span><button class="step sec" data-act="pinc">+</button>
+          <button class="del" data-act="prem" title="Entfernen">✕</button></div></div>`;
+    });
+    const todoOpts = this._todoOptions();
+    const filled = this._plan.filter(Boolean).length;
+    this.querySelector("#plan").innerHTML = `
+      <p class="muted">${filled} von ${this._plan.length} Plätzen belegt. Rezepte fügst du in der Übersicht mit „Zum Wochenplan“ hinzu oder wählst sie hier direkt aus.</p>
+      ${rows.join("")}
+      <div class="row" style="margin-top:12px">
+        ${todoOpts
+          ? `<select class="tsel">${todoOpts}</select><button data-act="ptodo" ${filled ? "" : "disabled"}>Zutaten auf To-do-Liste</button>`
+          : `<span class="muted">Keine To-do-Liste gefunden.</span>`}
+        <button class="del" data-act="pclear" ${filled ? "" : "disabled"}>Plan leeren</button>
+      </div>`;
+  }
+
+  async _onPlanClick(e) {
+    const btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    const act = btn.dataset.act;
+    const slotEl = btn.closest("[data-slot]");
+    const slot = slotEl && Number(slotEl.dataset.slot);
+    const entry = slot && this._plan[slot - 1];
+    const reload = async (ok) => ok && (await this._load());
+
+    if (act === "padd") {
+      const id = slotEl.querySelector(".psel").value;
+      if (!id) return this._flash("Bitte ein Rezept auswählen.", true);
+      await reload(await this._call("add_to_meal_plan", { recipe_id: id, slot }, null, "✓ Hinzugefügt"));
+    } else if (act === "pinc" || act === "pdec") {
+      const n = Math.min(100, Math.max(1, entry.servings + (act === "pinc" ? 1 : -1)));
+      if (n !== entry.servings)
+        await reload(await this._call("add_to_meal_plan", { recipe_id: entry.recipe_id, slot, servings: n }, null, true));
+    } else if (act === "prem") {
+      await reload(await this._call("remove_from_meal_plan", { slot }, null, true));
+    } else if (act === "show") {
+      this._open.add(entry.recipe_id);
+      this._setTab("recipes");
+      this.querySelector("#q").value = "";
+      this._renderList();
+      this.querySelector(`#list [data-id="${entry.recipe_id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } else if (act === "ptodo") {
+      const entity = this.querySelector("#plan .tsel").value;
+      localStorage.setItem(LS_KEY, entity);
+      await this._call("meal_plan_to_todo", { entity_id: entity }, null, "✓ Zutaten des Wochenplans übertragen");
+    } else if (act === "pclear") {
+      if (confirm("Wochenplan wirklich leeren?")) await reload(await this._call("clear_meal_plan", {}, null, true));
+    }
   }
 
   _origHtml(r) {
@@ -240,6 +370,8 @@ class RecipeBookPanel extends HTMLElement {
       const indexes = st.ings.map((_, i) => i).filter((i) => !st.off.has(i));
       if (!indexes.length) return this._flash("Keine Zutaten ausgewählt.", true);
       await this._call("add_to_todo", { recipe_id: r.id, entity_id: entity, servings: st.servings, indexes }, null, `✓ ${indexes.length} Zutaten übertragen`);
+    } else if (act === "plan") {
+      if (await this._call("add_to_meal_plan", { recipe_id: r.id, servings: st.servings }, null, "✓ Zum Wochenplan hinzugefügt")) await this._load();
     } else if (act === "orig") {
       st.showOrig = !st.showOrig;
       this._renderList();
@@ -253,7 +385,8 @@ class RecipeBookPanel extends HTMLElement {
       this._renderList();
     } else if (act === "cancel") {
       this._edit.delete(r.id);
-      this._renderList();
+      if (this._pending && !this._edit.size) await this._load();
+      else this._renderList();
     } else if (act === "save") {
       const v = (c) => card.querySelector(c).value;
       const lines = (c) => v(c).split("\n").map((l) => l.trim()).filter(Boolean);

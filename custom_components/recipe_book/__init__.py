@@ -16,11 +16,17 @@ from .const import (
     DOMAIN,
     EVENT_RECIPE_ADDED,
     EVENT_RECIPE_DELETED,
+    EVENT_UPDATED,
+    MEAL_PLAN_SLOTS,
     PANEL_URL,
     SERVICE_ADD_FROM_INSTAGRAM,
     SERVICE_ADD_RECIPE,
+    SERVICE_ADD_TO_PLAN,
     SERVICE_ADD_TO_TODO,
+    SERVICE_CLEAR_PLAN,
     SERVICE_DELETE_RECIPE,
+    SERVICE_PLAN_TO_TODO,
+    SERVICE_REMOVE_FROM_PLAN,
     SERVICE_TRANSLATE_RECIPE,
     SERVICE_UPDATE_RECIPE,
     STATIC_URL,
@@ -69,6 +75,12 @@ UPDATE_SCHEMA = vol.Schema(
     }
 )
 TRANSLATE_SCHEMA = vol.Schema({vol.Required("recipe_id"): cv.string, vol.Optional("language"): cv.string})
+SLOT = vol.All(vol.Coerce(int), vol.Range(min=1, max=MEAL_PLAN_SLOTS))
+PLAN_ADD_SCHEMA = vol.Schema(
+    {vol.Required("recipe_id"): cv.string, vol.Optional("slot"): SLOT, vol.Optional("servings"): SERVINGS}
+)
+PLAN_REMOVE_SCHEMA = vol.Schema({vol.Required("slot"): SLOT})
+PLAN_TODO_SCHEMA = vol.Schema({vol.Required("entity_id"): cv.entity_id})
 DELETE_SCHEMA = vol.Schema({vol.Required("recipe_id"): cv.string})
 TODO_SCHEMA = vol.Schema(
     {
@@ -85,6 +97,10 @@ SERVICES = (
     SERVICE_DELETE_RECIPE,
     SERVICE_ADD_TO_TODO,
     SERVICE_TRANSLATE_RECIPE,
+    SERVICE_ADD_TO_PLAN,
+    SERVICE_REMOVE_FROM_PLAN,
+    SERVICE_CLEAR_PLAN,
+    SERVICE_PLAN_TO_TODO,
 )
 
 
@@ -92,6 +108,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     store = RecipeStore(hass)
     await store.async_load()
     hass.data[DOMAIN] = {"store": store}
+
+    # Das Panel lädt sich bei jeder Änderung selbst neu.
+    entry.async_on_unload(store.add_listener(lambda: hass.bus.async_fire(EVENT_UPDATED)))
+
+    def _check_todo(entity_id: str) -> None:
+        if not entity_id.startswith("todo.") or hass.states.get(entity_id) is None:
+            raise ServiceValidationError(f"{entity_id} ist keine vorhandene To-do-Liste.")
+
+    async def _send_to_todo(entity_id: str, items: list[str]) -> None:
+        for item in items:
+            await hass.services.async_call(
+                "todo", "add_item", {"entity_id": entity_id, "item": item}, blocking=True
+            )
 
     def _get(recipe_id: str) -> dict:
         recipe = store.recipes.get(recipe_id)
@@ -201,8 +230,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def add_to_todo(call: ServiceCall) -> ServiceResponse:
         recipe = _get(call.data["recipe_id"])
         entity_id = call.data["entity_id"]
-        if not entity_id.startswith("todo.") or hass.states.get(entity_id) is None:
-            raise ServiceValidationError(f"{entity_id} ist keine vorhandene To-do-Liste.")
+        _check_todo(entity_id)
         if not recipe["ingredients"]:
             raise ServiceValidationError("Für dieses Rezept wurden keine Zutaten erkannt.")
 
@@ -214,10 +242,42 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not items:
             raise ServiceValidationError("Keine Zutaten ausgewählt.")
 
-        for item in items:
-            await hass.services.async_call(
-                "todo", "add_item", {"entity_id": entity_id, "item": item}, blocking=True
-            )
+        await _send_to_todo(entity_id, items)
+        return {"added": len(items), "items": items}
+
+    async def add_to_meal_plan(call: ServiceCall) -> None:
+        recipe = _get(call.data["recipe_id"])
+        servings = call.data.get("servings") or recipe["servings"]
+        slot = call.data.get("slot")
+        if slot is None:
+            if any(p and p["recipe_id"] == recipe["id"] for p in store.plan):
+                raise ServiceValidationError("Dieses Rezept ist schon im Wochenplan.")
+            free = next((i for i, p in enumerate(store.plan) if p is None), None)
+            if free is None:
+                raise ServiceValidationError(
+                    f"Der Wochenplan ist voll ({MEAL_PLAN_SLOTS} Rezepte). Entferne zuerst ein Rezept."
+                )
+            index = free
+        else:
+            index = slot - 1
+        store.plan_set(index, {"recipe_id": recipe["id"], "servings": servings})
+
+    async def remove_from_meal_plan(call: ServiceCall) -> None:
+        store.plan_set(call.data["slot"] - 1, None)
+
+    async def clear_meal_plan(call: ServiceCall) -> None:
+        store.plan_clear()
+
+    async def meal_plan_to_todo(call: ServiceCall) -> ServiceResponse:
+        entity_id = call.data["entity_id"]
+        _check_todo(entity_id)
+        items: list[str] = []
+        for entry_ in store.plan:
+            if entry_ and (recipe := store.recipes.get(entry_["recipe_id"])):
+                items += scale_ingredients(recipe["ingredients"], recipe["servings"], entry_["servings"])
+        if not items:
+            raise ServiceValidationError("Der Wochenplan enthält keine Zutaten.")
+        await _send_to_todo(entity_id, items)
         return {"added": len(items), "items": items}
 
     reg = hass.services.async_register
@@ -225,6 +285,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     reg(DOMAIN, SERVICE_ADD_RECIPE, add_recipe, ADD_SCHEMA, SupportsResponse.OPTIONAL)
     reg(DOMAIN, SERVICE_UPDATE_RECIPE, update_recipe, UPDATE_SCHEMA)
     reg(DOMAIN, SERVICE_DELETE_RECIPE, delete_recipe, DELETE_SCHEMA)
+    reg(DOMAIN, SERVICE_ADD_TO_PLAN, add_to_meal_plan, PLAN_ADD_SCHEMA)
+    reg(DOMAIN, SERVICE_REMOVE_FROM_PLAN, remove_from_meal_plan, PLAN_REMOVE_SCHEMA)
+    reg(DOMAIN, SERVICE_CLEAR_PLAN, clear_meal_plan)
+    reg(DOMAIN, SERVICE_PLAN_TO_TODO, meal_plan_to_todo, PLAN_TODO_SCHEMA, SupportsResponse.OPTIONAL)
     reg(DOMAIN, SERVICE_TRANSLATE_RECIPE, translate_recipe, TRANSLATE_SCHEMA, SupportsResponse.OPTIONAL)
     reg(DOMAIN, SERVICE_ADD_TO_TODO, add_to_todo, TODO_SCHEMA, SupportsResponse.OPTIONAL)
 
@@ -262,7 +326,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 @callback
 def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
     store: RecipeStore = hass.data[DOMAIN]["store"]
-    connection.send_result(msg["id"], {"recipes": store.sorted_recipes()})
+    connection.send_result(msg["id"], {"recipes": store.sorted_recipes(), "plan": store.plan})
 
 
 @websocket_api.websocket_command(

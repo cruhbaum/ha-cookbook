@@ -1,4 +1,4 @@
-"""Persistente Speicherung der Rezepte."""
+"""Persistente Speicherung der Rezepte und des Wochenplans."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -7,24 +7,32 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 
-from .const import DEFAULT_SERVINGS, STORAGE_KEY, STORAGE_VERSION
+from .const import DEFAULT_SERVINGS, MEAL_PLAN_SLOTS, STORAGE_KEY, STORAGE_VERSION
 
 
 class RecipeStore:
     def __init__(self, hass: HomeAssistant) -> None:
         self._store: Store = Store(hass, STORAGE_VERSION, STORAGE_KEY)
         self.recipes: dict[str, dict[str, Any]] = {}
+        # Jeder Platz: {"recipe_id": str, "servings": int} oder None
+        self.plan: list[dict[str, Any] | None] = [None] * MEAL_PLAN_SLOTS
         self._listeners: list[Callable[[], None]] = []
 
     async def async_load(self) -> None:
-        data = await self._store.async_load()
-        self.recipes = (data or {}).get("recipes", {})
+        data = await self._store.async_load() or {}
+        self.recipes = data.get("recipes", {})
         for recipe in self.recipes.values():
             recipe.setdefault("servings", DEFAULT_SERVINGS)
+        plan = (data.get("plan") or [])[:MEAL_PLAN_SLOTS]
+        plan += [None] * (MEAL_PLAN_SLOTS - len(plan))
+        self.plan = [p if p and p.get("recipe_id") in self.recipes else None for p in plan]
+
+    def _data(self) -> dict[str, Any]:
+        return {"recipes": self.recipes, "plan": self.plan}
 
     @callback
     def _changed(self) -> None:
-        self._store.async_delay_save(lambda: {"recipes": self.recipes}, 1)
+        self._store.async_delay_save(self._data, 1)
         for listener in list(self._listeners):
             listener()
 
@@ -50,6 +58,7 @@ class RecipeStore:
     def delete(self, recipe_id: str) -> bool:
         if self.recipes.pop(recipe_id, None) is None:
             return False
+        self.plan = [None if p and p["recipe_id"] == recipe_id else p for p in self.plan]
         self._changed()
         return True
 
@@ -61,3 +70,14 @@ class RecipeStore:
         recipe.update(changes)
         self._changed()
         return True
+
+    # ------------------------------------------------------------ Wochenplan
+    @callback
+    def plan_set(self, index: int, entry: dict[str, Any] | None) -> None:
+        self.plan[index] = entry
+        self._changed()
+
+    @callback
+    def plan_clear(self) -> None:
+        self.plan = [None] * MEAL_PLAN_SLOTS
+        self._changed()

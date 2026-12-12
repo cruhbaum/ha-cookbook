@@ -16,6 +16,10 @@ Sammelt Rezepte aus Instagram-Reels. Link rein, Caption wird gelesen und als Rez
 | `recipe_book.update_recipe` | `recipe_id`, optional `title`, `description`, `servings`, `ingredients`, `instructions`, `tags` – nur angegebene Felder werden überschrieben |
 | `recipe_book.add_to_todo` | `recipe_id`, `entity_id` (z. B. `todo.shopping_list`), optional `servings`, `indexes` |
 | `recipe_book.translate_recipe` | `recipe_id`, optional `language` – übersetzt ein vorhandenes Rezept |
+| `recipe_book.add_to_meal_plan` | `recipe_id`, optional `slot` (1–5), `servings` – erster freier Platz, oder der angegebene Platz wird ersetzt |
+| `recipe_book.remove_from_meal_plan` | `slot` (1–5) |
+| `recipe_book.clear_meal_plan` | leert den Wochenplan |
+| `recipe_book.meal_plan_to_todo` | `entity_id` – alle Zutaten des Wochenplans auf eine To-do-Liste |
 | `recipe_book.delete_recipe` | `recipe_id` |
 
 Beide `add_*`-Services und `add_to_todo` liefern eine Response zurück. Zusätzlich gibt es die Events
@@ -25,6 +29,16 @@ Beide `add_*`-Services und `add_to_todo` liefern eine Response zurück. Zusätzl
 ## Rezepte bearbeiten
 Im Panel öffnet „Bearbeiten“ ein Formular für Titel, Portionen, Beschreibung, Zutaten (eine pro Zeile), Zubereitung (ein Schritt pro Zeile) und Tags.
 Das ist auch hilfreich, wenn die automatische Erkennung die Caption nicht sauber getrennt hat.
+
+## Wochenplan
+Das Panel hat zwei Reiter: **Rezepte** und **Wochenplan**. Der Plan hat 5 Plätze (Montag bis Freitag). Rezepte kommen mit
+„Zum Wochenplan“ aus der Übersicht hinein (mit der dort eingestellten Portionszahl) oder per Auswahlfeld direkt im leeren Platz.
+Im Plan lassen sich die Portionen je Rezept ändern, Einträge entfernen oder der ganze Plan leeren. Ein Klick auf den Titel springt zum
+Rezept. „Zutaten auf To-do-Liste“ überträgt die Zutaten aller Rezepte, jeweils auf die Portionen des Plans umgerechnet
+(gleiche Zutaten aus verschiedenen Rezepten werden nicht zusammengefasst). Wird ein Rezept gelöscht, verschwindet es auch aus dem Plan.
+Der Sensor `sensor.kochbuch_rezepte` hat das Attribut `meal_plan` mit den Titeln der 5 Plätze (für Dashboards oder Automationen).
+
+Die Anzahl der Plätze steht in `const.py` (`MEAL_PLAN_SLOTS`), die Tagesnamen in `www/panel.js` (`_renderPlan`).
 
 ## Automatische Übersetzung
 Einrichtung: Einstellungen → Geräte & Dienste → Kochbuch → **Konfigurieren**. Dort wählst du den Dienst und ob neue Rezepte
@@ -46,6 +60,10 @@ manuelle Änderungen an der Übersetzung werden dabei überschrieben.
 
 **Datenschutz:** Für die Übersetzung wird der Rezepttext an den gewählten Dienst gesendet.
 Mengen werden nur sprachlich übersetzt, nicht umgerechnet (z. B. cups → ml).
+
+## Automatisches Aktualisieren
+Bei jeder Änderung (auch durch Automationen oder andere Geräte) sendet die Integration das Event `recipe_book_updated`.
+Das Panel lädt sich daraufhin selbst neu. Wenn du gerade ein Rezept bearbeitest, wartet es damit, bis du speicherst oder abbrichst.
 
 ## Portionen
 Pro Rezept gibt es eine Basis-Portionszahl. Sie wird beim Anlegen angegeben. Fehlt die Angabe, wird sie aus

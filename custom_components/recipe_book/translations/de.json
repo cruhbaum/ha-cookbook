@@ -150,6 +150,48 @@
           "description": "Zielsprache (z. B. de). Standard: Sprache von Home Assistant."
         }
       }
+    },
+    "add_to_meal_plan": {
+      "name": "Zum Wochenplan hinzufügen",
+      "description": "Setzt ein Rezept auf den ersten freien Platz des Wochenplans, oder auf den angegebenen Platz (ersetzt dessen Inhalt).",
+      "fields": {
+        "recipe_id": {
+          "name": "Rezept-ID",
+          "description": "ID des Rezepts."
+        },
+        "slot": {
+          "name": "Platz",
+          "description": "Platz 1 bis 5 (1 = Montag)."
+        },
+        "servings": {
+          "name": "Portionen",
+          "description": "Gewünschte Portionen (Standard: Basis des Rezepts)."
+        }
+      }
+    },
+    "remove_from_meal_plan": {
+      "name": "Aus Wochenplan entfernen",
+      "description": "Leert einen Platz des Wochenplans.",
+      "fields": {
+        "slot": {
+          "name": "Platz",
+          "description": "Platz 1 bis 5."
+        }
+      }
+    },
+    "clear_meal_plan": {
+      "name": "Wochenplan leeren",
+      "description": "Entfernt alle Rezepte aus dem Wochenplan."
+    },
+    "meal_plan_to_todo": {
+      "name": "Wochenplan auf To-do-Liste setzen",
+      "description": "Überträgt die Zutaten aller Rezepte des Wochenplans (auf die jeweiligen Portionen umgerechnet).",
+      "fields": {
+        "entity_id": {
+          "name": "To-do-Liste",
+          "description": "Ziel-Liste, z. B. todo.shopping_list."
+        }
+      }
     }
   },
   "options": {
