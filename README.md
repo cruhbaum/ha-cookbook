@@ -11,10 +11,11 @@ Sammelt Rezepte aus Instagram-Reels. Link rein, Caption wird gelesen und als Rez
 ## Services
 | Service | Zweck |
 |---|---|
-| `recipe_book.add_from_instagram` | `url`, optional `servings`, `tags` – liest die Caption und legt das Rezept an |
-| `recipe_book.add_recipe` | `caption`, optional `title`, `servings`, `source_url`, `tags` – manuell, ohne Instagram |
+| `recipe_book.add_from_instagram` | `url`, optional `servings`, `tags`, `language`, `translate` – liest die Caption und legt das Rezept an |
+| `recipe_book.add_recipe` | `caption`, optional `title`, `servings`, `source_url`, `tags`, `language`, `translate` – manuell, ohne Instagram |
 | `recipe_book.update_recipe` | `recipe_id`, optional `title`, `description`, `servings`, `ingredients`, `instructions`, `tags` – nur angegebene Felder werden überschrieben |
 | `recipe_book.add_to_todo` | `recipe_id`, `entity_id` (z. B. `todo.shopping_list`), optional `servings`, `indexes` |
+| `recipe_book.translate_recipe` | `recipe_id`, optional `language` – übersetzt ein vorhandenes Rezept |
 | `recipe_book.delete_recipe` | `recipe_id` |
 
 Beide `add_*`-Services und `add_to_todo` liefern eine Response zurück. Zusätzlich gibt es die Events
@@ -24,6 +25,27 @@ Beide `add_*`-Services und `add_to_todo` liefern eine Response zurück. Zusätzl
 ## Rezepte bearbeiten
 Im Panel öffnet „Bearbeiten“ ein Formular für Titel, Portionen, Beschreibung, Zutaten (eine pro Zeile), Zubereitung (ein Schritt pro Zeile) und Tags.
 Das ist auch hilfreich, wenn die automatische Erkennung die Caption nicht sauber getrennt hat.
+
+## Automatische Übersetzung
+Einrichtung: Einstellungen → Geräte & Dienste → Kochbuch → **Konfigurieren**. Dort wählst du den Dienst und ob neue Rezepte
+automatisch übersetzt werden sollen.
+
+| Dienst | Voraussetzung |
+|---|---|
+| KI-Aufgabe | Home Assistant 2025.8+ mit eingerichtetem KI-Anbieter (z. B. Claude, OpenAI, Gemini). Optional eine bestimmte AI-Task-Entität, sonst die bevorzugte |
+| DeepL | API-Schlüssel (der kostenlose „Free“-Schlüssel endet auf `:fx`) |
+| LibreTranslate | URL eines eigenen Servers oder eines öffentlichen Dienstes, ggf. API-Schlüssel |
+
+**Zielsprache:** Im Panel wird die Sprache des angemeldeten Home-Assistant-Benutzers verwendet (Profil → Sprache).
+Bei Services und Automationen gilt die Systemsprache, sofern du kein `language` angibst.
+Übersetzt werden Titel, Beschreibung, Zutaten und Zubereitung (Tags nicht). Ist ein Rezept schon in der Zielsprache,
+bleibt es unverändert. Der Originaltext bleibt gespeichert und lässt sich im Panel mit „Original anzeigen“ ansehen.
+Schlägt die Übersetzung fehl, wird das Rezept trotzdem im Original gespeichert, die Karte zeigt eine Warnung,
+und „Übersetzen“ startet einen neuen Versuch. Ein erneutes Übersetzen geht immer vom Original aus,
+manuelle Änderungen an der Übersetzung werden dabei überschrieben.
+
+**Datenschutz:** Für die Übersetzung wird der Rezepttext an den gewählten Dienst gesendet.
+Mengen werden nur sprachlich übersetzt, nicht umgerechnet (z. B. cups → ml).
 
 ## Portionen
 Pro Rezept gibt es eine Basis-Portionszahl. Sie wird beim Anlegen angegeben. Fehlt die Angabe, wird sie aus

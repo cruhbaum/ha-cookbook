@@ -17,6 +17,15 @@ add_from_instagram:
       selector:
         text:
           multiple: true
+    language:
+      required: false
+      example: "de"
+      selector:
+        text:
+    translate:
+      required: false
+      selector:
+        boolean:
 
 add_recipe:
   fields:
@@ -45,6 +54,15 @@ add_recipe:
       selector:
         text:
           multiple: true
+    language:
+      required: false
+      example: "de"
+      selector:
+        text:
+    translate:
+      required: false
+      selector:
+        boolean:
 
 update_recipe:
   fields:
@@ -113,3 +131,15 @@ add_to_todo:
       required: false
       selector:
         object:
+
+translate_recipe:
+  fields:
+    recipe_id:
+      required: true
+      selector:
+        text:
+    language:
+      required: false
+      example: "de"
+      selector:
+        text:

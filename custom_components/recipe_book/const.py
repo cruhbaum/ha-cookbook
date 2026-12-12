@@ -17,3 +17,7 @@ STATIC_URL = "/recipe_book_static"
 DEFAULT_SERVINGS = 4
 SERVICE_UPDATE_RECIPE = "update_recipe"
 SERVICE_ADD_TO_TODO = "add_to_todo"
+
+SERVICE_TRANSLATE_RECIPE = "translate_recipe"
+TRANSLATABLE_LISTS = ("ingredients", "instructions")
+TRANSLATABLE_TEXTS = ("title", "description")

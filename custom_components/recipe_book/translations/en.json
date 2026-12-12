@@ -1,6 +1,45 @@
 {
   "config": {
-    "step": { "user": { "title": "Cookbook", "description": "Set up the cookbook integration?" } },
-    "abort": { "single_instance_allowed": "The cookbook is already set up." }
+    "step": {
+      "user": {
+        "title": "Cookbook",
+        "description": "Set up the cookbook integration?"
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "The cookbook is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Translation",
+        "description": "Choose a service that translates recipes into your Home Assistant language. The recipe text is sent to the selected service.",
+        "data": {
+          "translator": "Translation service",
+          "auto_translate": "Translate new recipes automatically"
+        }
+      },
+      "ai_task": {
+        "title": "AI Task",
+        "description": "Requires Home Assistant 2025.8 or newer and a configured AI provider.",
+        "data": {
+          "ai_task_entity": "AI Task entity (empty = preferred)"
+        }
+      },
+      "deepl": {
+        "title": "DeepL",
+        "data": {
+          "deepl_api_key": "API key (free keys end with :fx)"
+        }
+      },
+      "libretranslate": {
+        "title": "LibreTranslate",
+        "data": {
+          "libretranslate_url": "Server URL",
+          "libretranslate_api_key": "API key (optional)"
+        }
+      }
+    }
   }
 }

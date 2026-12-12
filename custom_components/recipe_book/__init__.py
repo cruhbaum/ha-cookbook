@@ -9,7 +9,7 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
@@ -21,6 +21,7 @@ from .const import (
     SERVICE_ADD_RECIPE,
     SERVICE_ADD_TO_TODO,
     SERVICE_DELETE_RECIPE,
+    SERVICE_TRANSLATE_RECIPE,
     SERVICE_UPDATE_RECIPE,
     STATIC_URL,
 )
@@ -28,6 +29,7 @@ from .instagram import extract_shortcode, fetch_caption
 from .parser import build_recipe
 from .scaling import scale_ingredients
 from .store import RecipeStore
+from .translate import TranslationError, translate_fields
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = ["sensor"]
@@ -35,8 +37,14 @@ PLATFORMS = ["sensor"]
 SERVINGS = vol.All(vol.Coerce(int), vol.Range(min=1, max=100))
 TAGS = vol.All(cv.ensure_list, [cv.string])
 
+TRANSLATE_OPTS = {vol.Optional("language"): cv.string, vol.Optional("translate"): cv.boolean}
 ADD_IG_SCHEMA = vol.Schema(
-    {vol.Required("url"): cv.string, vol.Optional("servings"): SERVINGS, vol.Optional("tags", default=[]): TAGS}
+    {
+        vol.Required("url"): cv.string,
+        vol.Optional("servings"): SERVINGS,
+        vol.Optional("tags", default=[]): TAGS,
+        **TRANSLATE_OPTS,
+    }
 )
 ADD_SCHEMA = vol.Schema(
     {
@@ -45,6 +53,7 @@ ADD_SCHEMA = vol.Schema(
         vol.Optional("source_url", default=""): cv.string,
         vol.Optional("servings"): SERVINGS,
         vol.Optional("tags", default=[]): TAGS,
+        **TRANSLATE_OPTS,
     }
 )
 LINES = vol.All(cv.ensure_list, [cv.string])
@@ -59,6 +68,7 @@ UPDATE_SCHEMA = vol.Schema(
         vol.Optional("tags"): LINES,
     }
 )
+TRANSLATE_SCHEMA = vol.Schema({vol.Required("recipe_id"): cv.string, vol.Optional("language"): cv.string})
 DELETE_SCHEMA = vol.Schema({vol.Required("recipe_id"): cv.string})
 TODO_SCHEMA = vol.Schema(
     {
@@ -74,6 +84,7 @@ SERVICES = (
     SERVICE_UPDATE_RECIPE,
     SERVICE_DELETE_RECIPE,
     SERVICE_ADD_TO_TODO,
+    SERVICE_TRANSLATE_RECIPE,
 )
 
 
@@ -88,6 +99,46 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             raise ServiceValidationError("Rezept nicht gefunden.")
         return recipe
 
+    def _translator_ready() -> bool:
+        return entry.options.get("translator", "none") != "none"
+
+    async def _translate(recipe: dict, language: str) -> str | None:
+        """Übersetzt ein Rezept in place. Gibt einen Fehlertext oder None zurück."""
+        source = recipe.get("original") or {
+            "title": recipe.get("title", ""),
+            "description": recipe.get("description", ""),
+            "ingredients": recipe.get("ingredients", []),
+            "instructions": recipe.get("instructions", []),
+        }
+        try:
+            result, detected = await translate_fields(hass, entry.options, source, language)
+        except TranslationError as err:
+            _LOGGER.warning("Übersetzung fehlgeschlagen: %s", err)
+            recipe["translation_error"] = str(err)
+            return str(err)
+        recipe.pop("translation_error", None)
+        recipe["language"] = language
+        if detected:
+            recipe["source_language"] = detected
+        if result is None:  # bereits in der Zielsprache
+            recipe.update(source)
+            recipe.pop("original", None)
+        else:
+            recipe["original"] = source
+            recipe.update(result)
+        return None
+
+    async def _prepare(recipe: dict, call: ServiceCall) -> None:
+        want = call.data.get("translate")
+        if want is None:
+            want = _translator_ready() and entry.options.get("auto_translate", True)
+        if want:
+            if not _translator_ready():
+                raise ServiceValidationError(
+                    "Kein Übersetzungsdienst eingerichtet (Einstellungen → Kochbuch → Konfigurieren)."
+                )
+            await _translate(recipe, call.data.get("language") or hass.config.language)
+
     def _add(recipe: dict) -> ServiceResponse:
         store.add(recipe)
         hass.bus.async_fire(EVENT_RECIPE_ADDED, {"id": recipe["id"], "title": recipe["title"]})
@@ -98,21 +149,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if store.has_shortcode(extract_shortcode(url)):
             raise ServiceValidationError("Dieses Reel ist bereits im Kochbuch.")
         info = await fetch_caption(hass, url)
-        return _add(
-            build_recipe(
-                info["caption"], url, info["author"], info["shortcode"],
-                call.data["tags"], servings=call.data.get("servings"),
-            )
+        recipe = build_recipe(
+            info["caption"], url, info["author"], info["shortcode"],
+            call.data["tags"], servings=call.data.get("servings"),
         )
+        await _prepare(recipe, call)
+        return _add(recipe)
 
     async def add_recipe(call: ServiceCall) -> ServiceResponse:
-        return _add(
-            build_recipe(
-                call.data["caption"], call.data["source_url"],
-                extra_tags=call.data["tags"], title=call.data.get("title"),
-                servings=call.data.get("servings"),
-            )
+        recipe = build_recipe(
+            call.data["caption"], call.data["source_url"],
+            extra_tags=call.data["tags"], title=call.data.get("title"),
+            servings=call.data.get("servings"),
         )
+        await _prepare(recipe, call)
+        return _add(recipe)
+
+    async def translate_recipe(call: ServiceCall) -> ServiceResponse:
+        recipe = _get(call.data["recipe_id"])
+        if not _translator_ready():
+            raise ServiceValidationError(
+                "Kein Übersetzungsdienst eingerichtet (Einstellungen → Kochbuch → Konfigurieren)."
+            )
+        error = await _translate(recipe, call.data.get("language") or hass.config.language)
+        store.update(recipe["id"], {})  # speichern
+        if error:
+            raise HomeAssistantError(f"Übersetzung fehlgeschlagen: {error}")
+        return {"recipe": recipe}
 
     async def update_recipe(call: ServiceCall) -> None:
         _get(call.data["recipe_id"])
@@ -162,6 +225,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     reg(DOMAIN, SERVICE_ADD_RECIPE, add_recipe, ADD_SCHEMA, SupportsResponse.OPTIONAL)
     reg(DOMAIN, SERVICE_UPDATE_RECIPE, update_recipe, UPDATE_SCHEMA)
     reg(DOMAIN, SERVICE_DELETE_RECIPE, delete_recipe, DELETE_SCHEMA)
+    reg(DOMAIN, SERVICE_TRANSLATE_RECIPE, translate_recipe, TRANSLATE_SCHEMA, SupportsResponse.OPTIONAL)
     reg(DOMAIN, SERVICE_ADD_TO_TODO, add_to_todo, TODO_SCHEMA, SupportsResponse.OPTIONAL)
 
     websocket_api.async_register_command(hass, ws_list)

@@ -26,6 +26,14 @@
         "servings": {
           "name": "Portionen",
           "description": "Für wie viele Portionen das Rezept ist (sonst wird es erkannt oder 4 genommen)."
+        },
+        "language": {
+          "name": "Sprache",
+          "description": "Zielsprache (z. B. de). Standard: Sprache von Home Assistant."
+        },
+        "translate": {
+          "name": "Übersetzen",
+          "description": "Rezept übersetzen? Standard: laut Einstellung des Kochbuchs."
         }
       }
     },
@@ -52,6 +60,14 @@
         "servings": {
           "name": "Portionen",
           "description": "Für wie viele Portionen das Rezept ist (sonst wird es erkannt oder 4 genommen)."
+        },
+        "language": {
+          "name": "Sprache",
+          "description": "Zielsprache (z. B. de). Standard: Sprache von Home Assistant."
+        },
+        "translate": {
+          "name": "Übersetzen",
+          "description": "Rezept übersetzen? Standard: laut Einstellung des Kochbuchs."
         }
       }
     },
@@ -118,6 +134,52 @@
         "indexes": {
           "name": "Auswahl",
           "description": "Optional: Positionen der Zutaten (ab 0), die übertragen werden sollen."
+        }
+      }
+    },
+    "translate_recipe": {
+      "name": "Rezept übersetzen",
+      "description": "Übersetzt ein Rezept in die gewünschte Sprache. Der Originaltext bleibt gespeichert.",
+      "fields": {
+        "recipe_id": {
+          "name": "Rezept-ID",
+          "description": "ID des Rezepts."
+        },
+        "language": {
+          "name": "Sprache",
+          "description": "Zielsprache (z. B. de). Standard: Sprache von Home Assistant."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Übersetzung",
+        "description": "Wähle einen Dienst, der Rezepte automatisch in die Sprache von Home Assistant übersetzt. Der Rezepttext wird dafür an den gewählten Dienst gesendet.",
+        "data": {
+          "translator": "Übersetzungsdienst",
+          "auto_translate": "Neue Rezepte automatisch übersetzen"
+        }
+      },
+      "ai_task": {
+        "title": "KI-Aufgabe",
+        "description": "Benötigt Home Assistant 2025.8 oder neuer und einen eingerichteten KI-Anbieter.",
+        "data": {
+          "ai_task_entity": "AI-Task-Entität (leer = bevorzugte)"
+        }
+      },
+      "deepl": {
+        "title": "DeepL",
+        "data": {
+          "deepl_api_key": "API-Schlüssel (Free-Schlüssel enden auf :fx)"
+        }
+      },
+      "libretranslate": {
+        "title": "LibreTranslate",
+        "data": {
+          "libretranslate_url": "Server-URL",
+          "libretranslate_api_key": "API-Schlüssel (optional)"
         }
       }
     }

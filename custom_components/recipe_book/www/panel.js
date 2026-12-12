@@ -63,14 +63,14 @@ class RecipeBookPanel extends HTMLElement {
     const $ = (id) => this.querySelector("#" + id);
     const num = (id) => (Number($(id).value) > 0 ? { servings: Number($(id).value) } : {});
     $("add").onclick = () =>
-      this._call("add_from_instagram", { url: $("url").value.trim(), ...num("sv") }, () => {
+      this._call("add_from_instagram", { url: $("url").value.trim(), ...num("sv"), language: this._hass.language }, () => {
         $("url").value = "";
         $("sv").value = "";
       });
     $("madd").onclick = () =>
       this._call(
         "add_recipe",
-        { caption: $("mtext").value, ...($("mtitle").value ? { title: $("mtitle").value } : {}), ...num("msv") },
+        { caption: $("mtext").value, ...($("mtitle").value ? { title: $("mtitle").value } : {}), ...num("msv"), language: this._hass.language },
         () => {
           $("mtext").value = "";
           $("mtitle").value = "";
@@ -147,7 +147,8 @@ class RecipeBookPanel extends HTMLElement {
           return `
         <div class="card" data-id="${esc(r.id)}"><details ${this._open.has(r.id) ? "open" : ""}>
           <summary>${esc(r.title)}</summary>
-          <p class="muted">${r.author ? "@" + esc(r.author) + " · " : ""}${r.source_url ? `<a href="${esc(r.source_url)}" target="_blank" rel="noopener">Quelle</a>` : ""}</p>
+          <p class="muted">${r.author ? "@" + esc(r.author) + " · " : ""}${r.source_url ? `<a href="${esc(r.source_url)}" target="_blank" rel="noopener">Quelle</a>` : ""}${r.original ? ` · 🌐 übersetzt aus ${esc(r.source_language || "?")}` : ""}</p>
+          ${r.translation_error ? `<p class="err">⚠ Übersetzung fehlgeschlagen: ${esc(r.translation_error)}</p>` : ""}
           <div class="servings">
             <button class="step sec" data-act="dec">−</button>
             <span><b class="svn">${st.servings}</b> Portionen</span>
@@ -155,6 +156,7 @@ class RecipeBookPanel extends HTMLElement {
             <span class="muted">Rezept ist für ${r.servings}</span>
             <button class="sec" data-act="base">Ändern</button>
           </div>
+          ${st.showOrig && r.original ? this._origHtml(r) : `
           ${r.description ? `<p>${esc(r.description).replace(/\n/g, "<br>")}</p>` : ""}
           ${hasIng ? `<h3>Zutaten</h3><ul class="ings">${this._ingsHtml(r)}</ul>
             ${todoOpts
@@ -162,11 +164,22 @@ class RecipeBookPanel extends HTMLElement {
               : `<p class="muted">Keine To-do-Liste gefunden. Lege z. B. die Einkaufsliste in Home Assistant an.</p>`}` : ""}
           ${r.instructions.length ? `<h3>Zubereitung</h3><ol>${r.instructions.map((i) => `<li>${esc(i)}</li>`).join("")}</ol>` : ""}
           ${!hasIng && !r.instructions.length ? `<pre style="white-space:pre-wrap;font:inherit">${esc(r.caption)}</pre>` : ""}
+          `}
           <div>${(r.tags || []).map((t) => `<span class="tag">#${esc(t)}</span>`).join("")}</div>
-          <div class="row" style="margin-top:8px"><button class="sec" data-act="edit">Bearbeiten</button><button class="del" data-act="del">Löschen</button></div>
+          <div class="row" style="margin-top:8px">${r.original ? `<button class="sec" data-act="orig">${st.showOrig ? "Übersetzung anzeigen" : "Original anzeigen"}</button>` : ""}<button class="sec" data-act="translate">Übersetzen</button><button class="sec" data-act="edit">Bearbeiten</button><button class="del" data-act="del">Löschen</button></div>
         </details></div>`;
         }).join("")
       : `<p class="muted">Keine Rezepte gefunden.</p>`;
+  }
+
+  _origHtml(r) {
+    const o = r.original;
+    const li = (a) => a.map((i) => `<li>${esc(i)}</li>`).join("");
+    return `<p class="muted">Originaltext${r.source_language ? " (" + esc(r.source_language) + ")" : ""}</p>
+      <h3>${esc(o.title)}</h3>
+      ${o.description ? `<p>${esc(o.description).replace(/\n/g, "<br>")}</p>` : ""}
+      ${o.ingredients.length ? `<h3>Zutaten</h3><ul>${li(o.ingredients)}</ul>` : ""}
+      ${o.instructions.length ? `<h3>Zubereitung</h3><ol>${li(o.instructions)}</ol>` : ""}`;
   }
 
   _editHtml(r) {
@@ -227,6 +240,13 @@ class RecipeBookPanel extends HTMLElement {
       const indexes = st.ings.map((_, i) => i).filter((i) => !st.off.has(i));
       if (!indexes.length) return this._flash("Keine Zutaten ausgewählt.", true);
       await this._call("add_to_todo", { recipe_id: r.id, entity_id: entity, servings: st.servings, indexes }, null, `✓ ${indexes.length} Zutaten übertragen`);
+    } else if (act === "orig") {
+      st.showOrig = !st.showOrig;
+      this._renderList();
+    } else if (act === "translate") {
+      const ok = await this._call("translate_recipe", { recipe_id: r.id, language: this._hass.language }, null, "✓ Übersetzt");
+      if (ok) delete this._ui[r.id];
+      await this._load();
     } else if (act === "edit") {
       this._edit.add(r.id);
       this._open.add(r.id);
