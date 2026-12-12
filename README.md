@@ -13,11 +13,11 @@ Sammelt Rezepte aus Instagram-Reels. Link rein, Caption wird gelesen und als Rez
 |---|---|
 | `recipe_book.add_from_instagram` | `url`, optional `servings`, `tags`, `language`, `translate` – liest die Caption und legt das Rezept an |
 | `recipe_book.add_recipe` | `caption`, optional `title`, `servings`, `source_url`, `tags`, `language`, `translate` – manuell, ohne Instagram |
-| `recipe_book.update_recipe` | `recipe_id`, optional `title`, `description`, `servings`, `ingredients`, `instructions`, `tags` – nur angegebene Felder werden überschrieben |
+| `recipe_book.update_recipe` | `recipe_id`, optional `title`, `description`, `servings`, `source_url`, `ingredients`, `instructions`, `tags` – nur angegebene Felder werden überschrieben |
 | `recipe_book.add_to_todo` | `recipe_id`, `entity_id` (z. B. `todo.shopping_list`), optional `servings`, `indexes` |
 | `recipe_book.translate_recipe` | `recipe_id`, optional `language` – übersetzt ein vorhandenes Rezept |
-| `recipe_book.add_to_meal_plan` | `recipe_id`, optional `slot` (1–5), `servings` – erster freier Platz, oder der angegebene Platz wird ersetzt |
-| `recipe_book.remove_from_meal_plan` | `slot` (1–5) |
+| `recipe_book.add_to_meal_plan` | `recipe_id`, optional `slot` (1–7), `servings` – erster freier Platz, oder der angegebene Platz wird ersetzt |
+| `recipe_book.remove_from_meal_plan` | `slot` (1–7) |
 | `recipe_book.clear_meal_plan` | leert den Wochenplan |
 | `recipe_book.meal_plan_to_todo` | `entity_id` – alle Zutaten des Wochenplans auf eine To-do-Liste |
 | `recipe_book.delete_recipe` | `recipe_id` |
@@ -31,12 +31,11 @@ Im Panel öffnet „Bearbeiten“ ein Formular für Titel, Portionen, Beschreibu
 Das ist auch hilfreich, wenn die automatische Erkennung die Caption nicht sauber getrennt hat.
 
 ## Wochenplan
-Das Panel hat zwei Reiter: **Rezepte** und **Wochenplan**. Der Plan hat 5 Plätze (Montag bis Freitag). Rezepte kommen mit
+Das Panel hat zwei Reiter: **Rezepte** und **Wochenplan**. Der Plan hat 7 Plätze (Montag bis Sonntag). Rezepte kommen mit
 „Zum Wochenplan“ aus der Übersicht hinein (mit der dort eingestellten Portionszahl) oder per Auswahlfeld direkt im leeren Platz.
 Im Plan lassen sich die Portionen je Rezept ändern, Einträge entfernen oder der ganze Plan leeren. Ein Klick auf den Titel springt zum
-Rezept. „Zutaten auf To-do-Liste“ überträgt die Zutaten aller Rezepte, jeweils auf die Portionen des Plans umgerechnet
-(gleiche Zutaten aus verschiedenen Rezepten werden nicht zusammengefasst). Wird ein Rezept gelöscht, verschwindet es auch aus dem Plan.
-Der Sensor `sensor.kochbuch_rezepte` hat das Attribut `meal_plan` mit den Titeln der 5 Plätze (für Dashboards oder Automationen).
+Rezept. „Zutaten auf To-do-Liste“ überträgt die Zutaten aller Rezepte, jeweils auf die Portionen des Plans umgerechnet (siehe „Zutaten zusammenfassen“). Wird ein Rezept gelöscht, verschwindet es auch aus dem Plan.
+Der Sensor `sensor.kochbuch_rezepte` hat das Attribut `meal_plan` mit den Titeln der 7 Plätze (für Dashboards oder Automationen).
 
 Die Anzahl der Plätze steht in `const.py` (`MEAL_PLAN_SLOTS`), die Tagesnamen in `www/panel.js` (`_renderPlan`).
 
@@ -60,6 +59,19 @@ manuelle Änderungen an der Übersetzung werden dabei überschrieben.
 
 **Datenschutz:** Für die Übersetzung wird der Rezepttext an den gewählten Dienst gesendet.
 Mengen werden nur sprachlich übersetzt, nicht umgerechnet (z. B. cups → ml).
+
+## Reel öffnen
+Der Link zum Reel wird beim Anlegen gespeichert. In der Rezeptkarte öffnet der Button **▶ Reel auf Instagram öffnen** ihn in einem neuen Tab,
+im Wochenplan gibt es dafür ein kleines ▶ neben dem Gericht. Bei manuell angelegten Rezepten kannst du den Link im Formular angeben,
+und unter „Bearbeiten“ lässt er sich jederzeit nachtragen oder ändern. Es werden nur http(s)-Links akzeptiert.
+
+## Zutaten zusammenfassen
+Beim Übertragen auf eine To-do-Liste (einzelnes Rezept oder Wochenplan) werden gleiche Zutaten mit gleicher Einheit addiert,
+z. B. 200 g + 300 g Mehl = 500 g Mehl. Gramm/Kilogramm und Milliliter/Liter/Deziliter/Zentiliter werden dabei ineinander umgerechnet
+(500 g + 1 kg = 1,5 kg). Steht eine Zutat schon offen auf der Liste, wird deren Menge ergänzt statt einen zweiten Eintrag anzulegen
+(die Liste muss das Umbenennen von Einträgen unterstützen, sonst wird neu angelegt). Identische Einträge werden übersprungen.
+Nicht zusammengefasst werden Bereiche („2-3 EL“), Angaben ohne Menge mit unterschiedlichem Text, verschiedene Einheiten (g und ml)
+und unterschiedliche Schreibweisen der Zutat („Mehl“ und „Weizenmehl“). Die Services liefern `added`, `merged` und `skipped` zurück.
 
 ## Automatisches Aktualisieren
 Bei jeder Änderung (auch durch Automationen oder andere Geräte) sendet die Integration das Event `recipe_book_updated`.

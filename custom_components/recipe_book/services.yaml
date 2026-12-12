@@ -74,6 +74,10 @@ update_recipe:
       required: false
       selector:
         text:
+    source_url:
+      required: false
+      selector:
+        text:
     description:
       required: false
       selector:
@@ -155,7 +159,7 @@ add_to_meal_plan:
       selector:
         number:
           min: 1
-          max: 5
+          max: 7
           mode: box
     servings:
       required: false
@@ -172,7 +176,7 @@ remove_from_meal_plan:
       selector:
         number:
           min: 1
-          max: 5
+          max: 7
           mode: box
 
 clear_meal_plan:

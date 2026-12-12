@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 import voluptuous as vol
@@ -31,14 +32,23 @@ from .const import (
     SERVICE_UPDATE_RECIPE,
     STATIC_URL,
 )
-from .instagram import extract_shortcode, fetch_caption
+from .instagram import SHORTCODE_RE, extract_shortcode, fetch_caption
 from .parser import build_recipe
 from .scaling import scale_ingredients
 from .store import RecipeStore
+from .todo import send_to_todo
 from .translate import TranslationError, translate_fields
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS = ["sensor"]
+
+def http_url(value) -> str:
+    """Leer oder ein http(s)-Link (kein javascript: o. Ä.)."""
+    value = cv.string(value).strip()
+    if value and not re.match(r"^https?://", value, re.I):
+        raise vol.Invalid("Der Link muss mit http:// oder https:// beginnen.")
+    return value
+
 
 SERVINGS = vol.All(vol.Coerce(int), vol.Range(min=1, max=100))
 TAGS = vol.All(cv.ensure_list, [cv.string])
@@ -56,7 +66,7 @@ ADD_SCHEMA = vol.Schema(
     {
         vol.Required("caption"): cv.string,
         vol.Optional("title"): cv.string,
-        vol.Optional("source_url", default=""): cv.string,
+        vol.Optional("source_url", default=""): http_url,
         vol.Optional("servings"): SERVINGS,
         vol.Optional("tags", default=[]): TAGS,
         **TRANSLATE_OPTS,
@@ -69,6 +79,7 @@ UPDATE_SCHEMA = vol.Schema(
         vol.Optional("title"): vol.All(cv.string, vol.Length(min=1)),
         vol.Optional("description"): cv.string,
         vol.Optional("servings"): SERVINGS,
+        vol.Optional("source_url"): http_url,
         vol.Optional("ingredients"): LINES,
         vol.Optional("instructions"): LINES,
         vol.Optional("tags"): LINES,
@@ -115,12 +126,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     def _check_todo(entity_id: str) -> None:
         if not entity_id.startswith("todo.") or hass.states.get(entity_id) is None:
             raise ServiceValidationError(f"{entity_id} ist keine vorhandene To-do-Liste.")
-
-    async def _send_to_todo(entity_id: str, items: list[str]) -> None:
-        for item in items:
-            await hass.services.async_call(
-                "todo", "add_item", {"entity_id": entity_id, "item": item}, blocking=True
-            )
 
     def _get(recipe_id: str) -> dict:
         recipe = store.recipes.get(recipe_id)
@@ -186,8 +191,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return _add(recipe)
 
     async def add_recipe(call: ServiceCall) -> ServiceResponse:
+        link = SHORTCODE_RE.search(call.data["source_url"])
         recipe = build_recipe(
             call.data["caption"], call.data["source_url"],
+            shortcode=link.group(1) if link else "",
             extra_tags=call.data["tags"], title=call.data.get("title"),
             servings=call.data.get("servings"),
         )
@@ -212,6 +219,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         for key in ("title", "servings"):
             if key in call.data:
                 changes[key] = call.data[key]
+        if "source_url" in call.data:
+            changes["source_url"] = call.data["source_url"]
+            link = SHORTCODE_RE.search(call.data["source_url"])
+            changes["shortcode"] = link.group(1) if link else ""
         if "description" in call.data:
             changes["description"] = call.data["description"].strip()
         for key in ("ingredients", "instructions"):
@@ -242,8 +253,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if not items:
             raise ServiceValidationError("Keine Zutaten ausgewählt.")
 
-        await _send_to_todo(entity_id, items)
-        return {"added": len(items), "items": items}
+        return await send_to_todo(hass, entity_id, items)
 
     async def add_to_meal_plan(call: ServiceCall) -> None:
         recipe = _get(call.data["recipe_id"])
@@ -277,8 +287,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 items += scale_ingredients(recipe["ingredients"], recipe["servings"], entry_["servings"])
         if not items:
             raise ServiceValidationError("Der Wochenplan enthält keine Zutaten.")
-        await _send_to_todo(entity_id, items)
-        return {"added": len(items), "items": items}
+        return await send_to_todo(hass, entity_id, items)
 
     reg = hass.services.async_register
     reg(DOMAIN, SERVICE_ADD_FROM_INSTAGRAM, add_from_instagram, ADD_IG_SCHEMA, SupportsResponse.OPTIONAL)

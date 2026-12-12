@@ -112,12 +112,16 @@
         "tags": {
           "name": "Tags",
           "description": "Ersetzt alle Tags."
+        },
+        "source_url": {
+          "name": "Link",
+          "description": "Link zum Reel oder zur Quelle (leer = entfernen)."
         }
       }
     },
     "add_to_todo": {
       "name": "Zutaten auf To-do-Liste setzen",
-      "description": "Überträgt die Zutaten (auf die gewünschte Portionszahl umgerechnet) in eine To-do-Liste.",
+      "description": "Überträgt die Zutaten (auf die gewünschte Portionszahl umgerechnet) in eine To-do-Liste. Gleiche Zutaten werden zusammengefasst, Vorhandenes auf der Liste wird ergänzt statt doppelt angelegt.",
       "fields": {
         "recipe_id": {
           "name": "Rezept-ID",
@@ -161,7 +165,7 @@
         },
         "slot": {
           "name": "Platz",
-          "description": "Platz 1 bis 5 (1 = Montag)."
+          "description": "Platz 1 bis 7 (1 = Montag, 7 = Sonntag)."
         },
         "servings": {
           "name": "Portionen",
@@ -175,7 +179,7 @@
       "fields": {
         "slot": {
           "name": "Platz",
-          "description": "Platz 1 bis 5."
+          "description": "Platz 1 bis 7."
         }
       }
     },
@@ -185,7 +189,7 @@
     },
     "meal_plan_to_todo": {
       "name": "Wochenplan auf To-do-Liste setzen",
-      "description": "Überträgt die Zutaten aller Rezepte des Wochenplans (auf die jeweiligen Portionen umgerechnet).",
+      "description": "Überträgt die Zutaten aller Rezepte des Wochenplans (auf die jeweiligen Portionen umgerechnet). Gleiche Zutaten werden zusammengefasst, Vorhandenes auf der Liste wird ergänzt statt doppelt angelegt.",
       "fields": {
         "entity_id": {
           "name": "To-do-Liste",

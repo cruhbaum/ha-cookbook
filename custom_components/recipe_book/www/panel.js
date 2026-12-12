@@ -1,5 +1,6 @@
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : "");
 const LS_KEY = "recipe_book_todo_entity";
 
 class RecipeBookPanel extends HTMLElement {
@@ -78,6 +79,8 @@ class RecipeBookPanel extends HTMLElement {
         .tabs button{background:none;color:var(--primary-text-color);border-radius:8px 8px 0 0;opacity:.7}
         .tabs button.active{opacity:1;border-bottom:3px solid var(--primary-color);font-weight:600}
         .slot b.day{width:100px;flex:none}
+        a.btn{display:inline-block;padding:8px 14px;border-radius:8px;background:var(--primary-color);color:var(--text-primary-color,#fff);text-decoration:none}
+        a.reel{text-decoration:none;font-size:1.2em}
         .lnk{cursor:pointer;color:var(--primary-color);text-decoration:underline;flex:1;min-width:120px}
         .edit label{display:block;margin:10px 0 4px;font-weight:600}
         .edit input,.edit textarea{width:100%}.edit textarea{min-height:110px}
@@ -98,6 +101,7 @@ class RecipeBookPanel extends HTMLElement {
         </div>
         <details class="manual"><summary class="muted">Text manuell einfügen</summary>
           <div class="row"><input id="mtitle" placeholder="Titel (optional)"><input id="msv" class="num" type="number" min="1" max="100" placeholder="Portionen"></div>
+          <div class="row"><input id="msrc" placeholder="Link zum Reel (optional)"></div>
           <textarea id="mtext" placeholder="Rezepttext / Caption"></textarea>
           <div class="row"><button id="madd">Rezept anlegen</button></div>
         </details>
@@ -118,11 +122,12 @@ class RecipeBookPanel extends HTMLElement {
     $("madd").onclick = async () => {
       const ok = await this._call(
         "add_recipe",
-        { caption: $("mtext").value, ...($("mtitle").value ? { title: $("mtitle").value } : {}), ...num("msv"), language: this._hass.language },
+        { caption: $("mtext").value, ...($("mtitle").value ? { title: $("mtitle").value } : {}), ...($("msrc").value.trim() ? { source_url: $("msrc").value.trim() } : {}), ...num("msv"), language: this._hass.language },
         () => {
           $("mtext").value = "";
           $("mtitle").value = "";
           $("msv").value = "";
+          $("msrc").value = "";
         }
       );
       if (ok) await this._load(true);
@@ -140,13 +145,15 @@ class RecipeBookPanel extends HTMLElement {
     }, true);
   }
 
-  async _call(service, data, done, quiet = false) {
+  async _call(service, data, done, quiet = false, withResponse = false) {
     const msg = this.querySelector("#msg");
     msg.className = "msg";
     msg.textContent = "Wird verarbeitet …";
     try {
-      await this._hass.callService("recipe_book", service, data);
-      msg.textContent = quiet === true ? "" : quiet || "✓ Gespeichert";
+      const res = withResponse
+        ? await this._hass.callService("recipe_book", service, data, undefined, true, true)
+        : await this._hass.callService("recipe_book", service, data);
+      msg.textContent = typeof quiet === "function" ? quiet(res?.response) : quiet === true ? "" : quiet || "✓ Gespeichert";
       done && done();
       return true;
     } catch (e) {
@@ -154,6 +161,15 @@ class RecipeBookPanel extends HTMLElement {
       msg.textContent = e.message || "Fehler";
       return false;
     }
+  }
+
+  _todoMsg(r) {
+    if (!r || r.added === undefined) return "✓ Zutaten übertragen";
+    const parts = [];
+    if (r.added) parts.push(`${r.added} neu`);
+    if (r.merged) parts.push(`${r.merged} auf der Liste ergänzt`);
+    if (r.skipped) parts.push(`${r.skipped} schon vorhanden`);
+    return "✓ " + (parts.join(", ") || "Nichts zu übertragen");
   }
 
   async _load(openNew = false) {
@@ -204,7 +220,8 @@ class RecipeBookPanel extends HTMLElement {
           return `
         <div class="card" data-id="${esc(r.id)}"><details ${this._open.has(r.id) ? "open" : ""}>
           <summary>${esc(r.title)}</summary>
-          <p class="muted">${r.author ? "@" + esc(r.author) + " · " : ""}${r.source_url ? `<a href="${esc(r.source_url)}" target="_blank" rel="noopener">Quelle</a>` : ""}${r.original ? ` · 🌐 übersetzt aus ${esc(r.source_language || "?")}` : ""}</p>
+          <p class="muted">${r.author ? "@" + esc(r.author) + " · " : ""}${r.original ? ` · 🌐 übersetzt aus ${esc(r.source_language || "?")}` : ""}</p>
+          ${safeUrl(r.source_url) ? `<p><a class="btn" href="${esc(safeUrl(r.source_url))}" target="_blank" rel="noopener noreferrer">▶ ${/instagram\.com/i.test(r.source_url) ? "Reel auf Instagram öffnen" : "Quelle öffnen"}</a></p>` : ""}
           ${r.translation_error ? `<p class="err">⚠ Übersetzung fehlgeschlagen: ${esc(r.translation_error)}</p>` : ""}
           <div class="servings">
             <button class="step sec" data-act="dec">−</button>
@@ -238,7 +255,7 @@ class RecipeBookPanel extends HTMLElement {
   }
 
   _renderPlan() {
-    const DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag"];
+    const DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
     const byId = Object.fromEntries((this._recipes || []).map((r) => [r.id, r]));
     const options = (this._recipes || []).map((r) => `<option value="${esc(r.id)}">${esc(r.title)}</option>`).join("");
     const rows = this._plan.map((p, i) => {
@@ -251,7 +268,7 @@ class RecipeBookPanel extends HTMLElement {
             : `<span class="muted">Noch keine Rezepte vorhanden.</span>`}</div></div>`;
       }
       return `<div class="card slot" data-slot="${i + 1}" data-id="${esc(r.id)}"><div class="row">${label}
-          <a class="lnk" data-act="show">${esc(r.title)}</a>
+          <a class="lnk" data-act="show">${esc(r.title)}</a>${safeUrl(r.source_url) ? `<a class="reel" href="${esc(safeUrl(r.source_url))}" target="_blank" rel="noopener noreferrer" title="Reel öffnen">▶</a>` : ""}
           <button class="step sec" data-act="pdec">−</button><span><b>${p.servings}</b> Portionen</span><button class="step sec" data-act="pinc">+</button>
           <button class="del" data-act="prem" title="Entfernen">✕</button></div></div>`;
     });
@@ -296,7 +313,7 @@ class RecipeBookPanel extends HTMLElement {
     } else if (act === "ptodo") {
       const entity = this.querySelector("#plan .tsel").value;
       localStorage.setItem(LS_KEY, entity);
-      await this._call("meal_plan_to_todo", { entity_id: entity }, null, "✓ Zutaten des Wochenplans übertragen");
+      await this._call("meal_plan_to_todo", { entity_id: entity }, null, (r) => this._todoMsg(r), true);
     } else if (act === "pclear") {
       if (confirm("Wochenplan wirklich leeren?")) await reload(await this._call("clear_meal_plan", {}, null, true));
     }
@@ -321,6 +338,7 @@ class RecipeBookPanel extends HTMLElement {
             <label>Titel</label><input class="e-title" value="${esc(r.title)}">
             <label>Portionen (für die die Mengen unten gelten)</label>
             <input class="e-serv num" type="number" min="1" max="100" value="${r.servings}">
+            <label>Link zum Reel / zur Quelle</label><input class="e-src" placeholder="https://www.instagram.com/reel/…" value="${esc(r.source_url || "")}">
             <label>Beschreibung</label><textarea class="e-desc">${esc(r.description)}</textarea>
             <label>Zutaten (eine pro Zeile)</label><textarea class="e-ing">${lines(r.ingredients)}</textarea>
             <label>Zubereitung (ein Schritt pro Zeile)</label><textarea class="e-ins">${lines(r.instructions)}</textarea>
@@ -369,7 +387,7 @@ class RecipeBookPanel extends HTMLElement {
       localStorage.setItem(LS_KEY, entity);
       const indexes = st.ings.map((_, i) => i).filter((i) => !st.off.has(i));
       if (!indexes.length) return this._flash("Keine Zutaten ausgewählt.", true);
-      await this._call("add_to_todo", { recipe_id: r.id, entity_id: entity, servings: st.servings, indexes }, null, `✓ ${indexes.length} Zutaten übertragen`);
+      await this._call("add_to_todo", { recipe_id: r.id, entity_id: entity, servings: st.servings, indexes }, null, (res) => this._todoMsg(res), true);
     } else if (act === "plan") {
       if (await this._call("add_to_meal_plan", { recipe_id: r.id, servings: st.servings }, null, "✓ Zum Wochenplan hinzugefügt")) await this._load();
     } else if (act === "orig") {
@@ -397,6 +415,7 @@ class RecipeBookPanel extends HTMLElement {
         recipe_id: r.id,
         title: v(".e-title").trim(),
         servings,
+        source_url: v(".e-src").trim(),
         description: v(".e-desc"),
         ingredients: lines(".e-ing"),
         instructions: lines(".e-ins"),

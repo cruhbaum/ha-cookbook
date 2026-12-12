@@ -22,7 +22,7 @@ SERVICE_TRANSLATE_RECIPE = "translate_recipe"
 TRANSLATABLE_LISTS = ("ingredients", "instructions")
 TRANSLATABLE_TEXTS = ("title", "description")
 
-MEAL_PLAN_SLOTS = 5
+MEAL_PLAN_SLOTS = 7
 EVENT_UPDATED = "recipe_book_updated"
 SERVICE_ADD_TO_PLAN = "add_to_meal_plan"
 SERVICE_REMOVE_FROM_PLAN = "remove_from_meal_plan"
