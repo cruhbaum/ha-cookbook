@@ -11,15 +11,18 @@ Sammelt Rezepte aus Instagram-Reels. Link rein, Caption wird gelesen und als Rez
 ## Services
 | Service | Zweck |
 |---|---|
-| `recipe_book.add_from_instagram` | `url`, optional `servings`, `tags`, `language`, `translate` – liest die Caption und legt das Rezept an |
-| `recipe_book.add_recipe` | `caption`, optional `title`, `servings`, `source_url`, `tags`, `language`, `translate` – manuell, ohne Instagram |
-| `recipe_book.update_recipe` | `recipe_id`, optional `title`, `description`, `servings`, `source_url`, `ingredients`, `instructions`, `tags` – nur angegebene Felder werden überschrieben |
+| `recipe_book.add_from_instagram` | `url`, optional `servings`, `tags`, `category_id`, `subcategory_id`, `language`, `translate` – liest die Caption und legt das Rezept an |
+| `recipe_book.add_recipe` | `caption`, optional `title`, `servings`, `source_url`, `tags`, `category_id`, `subcategory_id`, `language`, `translate` – manuell, ohne Instagram |
+| `recipe_book.update_recipe` | `recipe_id`, optional `title`, `description`, `servings`, `source_url`, `category_id`, `subcategory_id`, `ingredients`, `instructions`, `tags` – nur angegebene Felder werden überschrieben |
 | `recipe_book.add_to_todo` | `recipe_id`, `entity_id` (z. B. `todo.shopping_list`), optional `servings`, `indexes` |
 | `recipe_book.translate_recipe` | `recipe_id`, optional `language` – übersetzt ein vorhandenes Rezept |
 | `recipe_book.add_to_meal_plan` | `recipe_id`, optional `slot` (1–7), `servings` – erster freier Platz, oder der angegebene Platz wird ersetzt |
 | `recipe_book.remove_from_meal_plan` | `slot` (1–7) |
 | `recipe_book.clear_meal_plan` | leert den Wochenplan |
 | `recipe_book.meal_plan_to_todo` | `entity_id` – alle Zutaten des Wochenplans auf eine To-do-Liste |
+| `recipe_book.add_category` | `name`, optional `parent_id` (Kategorie → dann wird eine Unterkategorie angelegt) |
+| `recipe_book.rename_category` | `category_id`, `name` |
+| `recipe_book.delete_category` | `category_id` – die Rezepte bleiben erhalten |
 | `recipe_book.delete_recipe` | `recipe_id` |
 
 Beide `add_*`-Services und `add_to_todo` liefern eine Response zurück. Zusätzlich gibt es die Events
@@ -29,6 +32,17 @@ Beide `add_*`-Services und `add_to_todo` liefern eine Response zurück. Zusätzl
 ## Rezepte bearbeiten
 Im Panel öffnet „Bearbeiten“ ein Formular für Titel, Portionen, Beschreibung, Zutaten (eine pro Zeile), Zubereitung (ein Schritt pro Zeile) und Tags.
 Das ist auch hilfreich, wenn die automatische Erkennung die Caption nicht sauber getrennt hat.
+
+## Kategorien
+Du definierst Kategorien und Unterkategorien selbst (z. B. Kochen und Backen, darunter bei Backen Dessert, Kuchen, Eis). Im Panel gibt es dafür den Reiter
+**⚙ Kategorien**: anlegen, umbenennen, löschen, Unterkategorien hinzufügen. Beim Löschen bleiben die Rezepte erhalten und landen unter „Ohne Kategorie“.
+
+Die Reiter oben zeigen **Alle Rezepte**, je einen Reiter pro Kategorie (mit Anzahl), bei Bedarf **Ohne Kategorie** und den **Wochenplan**. In einer Kategorie erscheinen darunter
+die Unterkategorien als Filter. Die Suche wirkt innerhalb der gewählten Ansicht. Zugeordnet wird beim Hinzufügen (die Auswahl ist in einer Kategorie vorbelegt),
+in der Rezeptkarte per Schnellauswahl und im Bearbeiten-Formular. Jedes Rezept hat eine Kategorie und optional eine Unterkategorie.
+
+In Services und Automationen sind `category_id` und `subcategory_id` die ID **oder** der Name (ohne Beachtung der Groß-/Kleinschreibung), z. B. `category_id: Backen`,
+`subcategory_id: Kuchen`. Ein leerer Wert entfernt die Zuordnung. Der Sensor `sensor.kochbuch_rezepte` hat die Attribute `categories` (Anzahl je Kategorie) und `uncategorized`.
 
 ## Wochenplan
 Das Panel hat zwei Reiter: **Rezepte** und **Wochenplan**. Der Plan hat 7 Plätze (Montag bis Sonntag). Rezepte kommen mit

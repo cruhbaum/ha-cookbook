@@ -28,3 +28,7 @@ SERVICE_ADD_TO_PLAN = "add_to_meal_plan"
 SERVICE_REMOVE_FROM_PLAN = "remove_from_meal_plan"
 SERVICE_CLEAR_PLAN = "clear_meal_plan"
 SERVICE_PLAN_TO_TODO = "meal_plan_to_todo"
+
+SERVICE_ADD_CATEGORY = "add_category"
+SERVICE_RENAME_CATEGORY = "rename_category"
+SERVICE_DELETE_CATEGORY = "delete_category"

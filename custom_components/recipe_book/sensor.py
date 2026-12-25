@@ -36,6 +36,11 @@ class RecipeCountSensor(SensorEntity):
         recipes = self._store.recipes
         return {
             "titles": [r["title"] for r in self._store.sorted_recipes()][:50],
+            "categories": {
+                c["name"]: sum(1 for r in recipes.values() if r.get("category_id") == c["id"])
+                for c in self._store.categories
+            },
+            "uncategorized": sum(1 for r in recipes.values() if not r.get("category_id")),
             "meal_plan": [
                 recipes[p["recipe_id"]]["title"] if p and p["recipe_id"] in recipes else None
                 for p in self._store.plan

@@ -34,6 +34,14 @@
         "translate": {
           "name": "Übersetzen",
           "description": "Rezept übersetzen? Standard: laut Einstellung des Kochbuchs."
+        },
+        "category_id": {
+          "name": "Kategorie",
+          "description": "ID oder Name der Kategorie. Leer = ohne Kategorie."
+        },
+        "subcategory_id": {
+          "name": "Unterkategorie",
+          "description": "ID oder Name der Unterkategorie (innerhalb der Kategorie)."
         }
       }
     },
@@ -68,6 +76,14 @@
         "translate": {
           "name": "Übersetzen",
           "description": "Rezept übersetzen? Standard: laut Einstellung des Kochbuchs."
+        },
+        "category_id": {
+          "name": "Kategorie",
+          "description": "ID oder Name der Kategorie. Leer = ohne Kategorie."
+        },
+        "subcategory_id": {
+          "name": "Unterkategorie",
+          "description": "ID oder Name der Unterkategorie (innerhalb der Kategorie)."
         }
       }
     },
@@ -116,6 +132,14 @@
         "source_url": {
           "name": "Link",
           "description": "Link zum Reel oder zur Quelle (leer = entfernen)."
+        },
+        "category_id": {
+          "name": "Kategorie",
+          "description": "ID oder Name der Kategorie. Leer = ohne Kategorie."
+        },
+        "subcategory_id": {
+          "name": "Unterkategorie",
+          "description": "ID oder Name der Unterkategorie (innerhalb der Kategorie)."
         }
       }
     },
@@ -194,6 +218,44 @@
         "entity_id": {
           "name": "To-do-Liste",
           "description": "Ziel-Liste, z. B. todo.shopping_list."
+        }
+      }
+    },
+    "add_category": {
+      "name": "Kategorie anlegen",
+      "description": "Legt eine Kategorie an, mit parent_id eine Unterkategorie.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Name der Kategorie."
+        },
+        "parent_id": {
+          "name": "Übergeordnete Kategorie",
+          "description": "ID oder Name, wenn eine Unterkategorie angelegt werden soll."
+        }
+      }
+    },
+    "rename_category": {
+      "name": "Kategorie umbenennen",
+      "description": "Benennt eine Kategorie oder Unterkategorie um.",
+      "fields": {
+        "category_id": {
+          "name": "Kategorie",
+          "description": "ID (oder Name bei Kategorien)."
+        },
+        "name": {
+          "name": "Neuer Name",
+          "description": "Neuer Name."
+        }
+      }
+    },
+    "delete_category": {
+      "name": "Kategorie löschen",
+      "description": "Löscht eine Kategorie samt Unterkategorien oder eine Unterkategorie. Die Rezepte bleiben erhalten.",
+      "fields": {
+        "category_id": {
+          "name": "Kategorie",
+          "description": "ID (oder Name bei Kategorien)."
         }
       }
     }

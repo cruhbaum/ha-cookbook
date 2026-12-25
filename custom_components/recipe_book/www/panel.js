@@ -11,7 +11,9 @@ class RecipeBookPanel extends HTMLElement {
       this._ui = {};
       this._open = new Set();
       this._edit = new Set();
-      this._tab = "recipes";
+      this._tab = "all";
+      this._sub = null;
+      this._cats = [];
       this._plan = [];
       this._build();
       this._load();
@@ -75,9 +77,13 @@ class RecipeBookPanel extends HTMLElement {
         .ings li{padding:3px 0}.ings label{cursor:pointer}
         .servings{display:flex;gap:10px;align-items:center;margin:10px 0;flex-wrap:wrap}
         details.manual{margin:8px 0}
-        .tabs{display:flex;gap:4px;border-bottom:1px solid var(--divider-color);margin-bottom:12px}
+        .tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--divider-color);margin-bottom:12px}
         .tabs button{background:none;color:var(--primary-text-color);border-radius:8px 8px 0 0;opacity:.7}
         .tabs button.active{opacity:1;border-bottom:3px solid var(--primary-color);font-weight:600}
+        .n{opacity:.6;font-size:.85em}
+        .subtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+        .rb button.chip{padding:5px 12px;border-radius:16px;background:var(--secondary-background-color);color:var(--primary-text-color)}
+        .rb button.chip.active{background:var(--primary-color);color:var(--text-primary-color,#fff)}
         .slot b.day{width:100px;flex:none}
         a.btn{display:inline-block;padding:8px 14px;border-radius:8px;background:var(--primary-color);color:var(--text-primary-color,#fff);text-decoration:none}
         a.reel{text-decoration:none;font-size:1.2em}
@@ -88,10 +94,8 @@ class RecipeBookPanel extends HTMLElement {
       </style>
       <div class="rb">
         <h1>🍳 Kochbuch</h1>
-        <div class="tabs">
-          <button data-tab="recipes" class="active">Rezepte</button>
-          <button data-tab="plan">Wochenplan</button>
-        </div>
+        <div class="tabs" id="tabs"></div>
+        <div class="subtabs" id="subtabs"></div>
         <div class="msg" id="msg"></div>
         <div id="v-recipes">
         <div class="row">
@@ -99,6 +103,7 @@ class RecipeBookPanel extends HTMLElement {
           <input id="sv" class="num" type="number" min="1" max="100" placeholder="Portionen">
           <button id="add">Hinzufügen</button>
         </div>
+        <div class="row" id="arow" hidden><select id="acat"></select><select id="asub"></select></div>
         <details class="manual"><summary class="muted">Text manuell einfügen</summary>
           <div class="row"><input id="mtitle" placeholder="Titel (optional)"><input id="msv" class="num" type="number" min="1" max="100" placeholder="Portionen"></div>
           <div class="row"><input id="msrc" placeholder="Link zum Reel (optional)"></div>
@@ -109,11 +114,12 @@ class RecipeBookPanel extends HTMLElement {
         <div id="list"></div>
         </div>
         <div id="v-plan" hidden><div id="plan"></div></div>
+        <div id="v-cats" hidden><div id="cats"></div></div>
       </div>`;
     const $ = (id) => this.querySelector("#" + id);
     const num = (id) => (Number($(id).value) > 0 ? { servings: Number($(id).value) } : {});
     $("add").onclick = async () => {
-      const ok = await this._call("add_from_instagram", { url: $("url").value.trim(), ...num("sv"), language: this._hass.language }, () => {
+      const ok = await this._call("add_from_instagram", { url: $("url").value.trim(), ...num("sv"), ...this._addCat(), language: this._hass.language }, () => {
         $("url").value = "";
         $("sv").value = "";
       });
@@ -122,7 +128,7 @@ class RecipeBookPanel extends HTMLElement {
     $("madd").onclick = async () => {
       const ok = await this._call(
         "add_recipe",
-        { caption: $("mtext").value, ...($("mtitle").value ? { title: $("mtitle").value } : {}), ...($("msrc").value.trim() ? { source_url: $("msrc").value.trim() } : {}), ...num("msv"), language: this._hass.language },
+        { caption: $("mtext").value, ...($("mtitle").value ? { title: $("mtitle").value } : {}), ...($("msrc").value.trim() ? { source_url: $("msrc").value.trim() } : {}), ...num("msv"), ...this._addCat(), language: this._hass.language },
         () => {
           $("mtext").value = "";
           $("mtitle").value = "";
@@ -132,7 +138,20 @@ class RecipeBookPanel extends HTMLElement {
       );
       if (ok) await this._load(true);
     };
-    this.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => this._setTab(b.dataset.tab)));
+    $("tabs").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-tab]");
+      if (b) this._setTab(b.dataset.tab);
+    });
+    $("subtabs").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-sub]");
+      if (!b) return;
+      this._sub = b.dataset.sub || null;
+      this._renderTabs();
+      this._renderList();
+      this._renderAddCats();
+    });
+    $("acat").onchange = () => this._fillSub("asub", $("acat").value, "");
+    $("cats").addEventListener("click", (e) => this._onCatsClick(e));
     $("plan").addEventListener("click", (e) => this._onPlanClick(e));
     $("q").oninput = () => this._renderList();
 
@@ -177,12 +196,17 @@ class RecipeBookPanel extends HTMLElement {
     const res = await this._hass.callWS({ type: "recipe_book/list" });
     this._recipes = res.recipes;
     this._plan = res.plan || [];
+    this._cats = res.categories || [];
     this._pending = false;
+    this._fixView();
     if (openNew) this._recipes.filter((r) => !before.has(r.id)).forEach((r) => this._open.add(r.id));
     const ids = new Set(this._recipes.map((r) => r.id));
     Object.keys(this._ui).forEach((k) => !ids.has(k) && delete this._ui[k]);
+    this._renderTabs();
+    this._renderAddCats();
     this._renderList();
     this._renderPlan();
+    this._renderCats();
   }
 
   _state(r) {
@@ -207,8 +231,8 @@ class RecipeBookPanel extends HTMLElement {
 
   _renderList() {
     const q = this.querySelector("#q").value.toLowerCase();
-    const items = (this._recipes || []).filter((r) =>
-      [r.title, r.caption, ...(r.tags || [])].join(" ").toLowerCase().includes(q)
+    const items = (this._recipes || []).filter(
+      (r) => this._inView(r) && [r.title, r.caption, ...(r.tags || [])].join(" ").toLowerCase().includes(q)
     );
     const todoOpts = this._todoOptions();
     const list = this.querySelector("#list");
@@ -220,7 +244,7 @@ class RecipeBookPanel extends HTMLElement {
           return `
         <div class="card" data-id="${esc(r.id)}"><details ${this._open.has(r.id) ? "open" : ""}>
           <summary>${esc(r.title)}</summary>
-          <p class="muted">${r.author ? "@" + esc(r.author) + " · " : ""}${r.original ? ` · 🌐 übersetzt aus ${esc(r.source_language || "?")}` : ""}</p>
+          <p class="muted">${[r.author && "@" + esc(r.author), this._catPath(r) && "🏷 " + esc(this._catPath(r)), r.original && `🌐 übersetzt aus ${esc(r.source_language || "?")}`].filter(Boolean).join(" · ")}</p>
           ${safeUrl(r.source_url) ? `<p><a class="btn" href="${esc(safeUrl(r.source_url))}" target="_blank" rel="noopener noreferrer">▶ ${/instagram\.com/i.test(r.source_url) ? "Reel auf Instagram öffnen" : "Quelle öffnen"}</a></p>` : ""}
           ${r.translation_error ? `<p class="err">⚠ Übersetzung fehlgeschlagen: ${esc(r.translation_error)}</p>` : ""}
           <div class="servings">
@@ -240,18 +264,175 @@ class RecipeBookPanel extends HTMLElement {
           ${!hasIng && !r.instructions.length ? `<pre style="white-space:pre-wrap;font:inherit">${esc(r.caption)}</pre>` : ""}
           `}
           <div>${(r.tags || []).map((t) => `<span class="tag">#${esc(t)}</span>`).join("")}</div>
+          ${this._cats.length ? `<div class="row" style="margin-top:8px"><span class="muted">🏷</span><select class="csel">${this._catOpts(r.category_id)}</select><select class="ssel" ${r.category_id ? "" : "disabled"}>${this._subOpts(r.category_id, r.subcategory_id)}</select></div>` : ""}
           <div class="row" style="margin-top:8px">${r.original ? `<button class="sec" data-act="orig">${st.showOrig ? "Übersetzung anzeigen" : "Original anzeigen"}</button>` : ""}<button class="sec" data-act="plan">Zum Wochenplan</button><button class="sec" data-act="translate">Übersetzen</button><button class="sec" data-act="edit">Bearbeiten</button><button class="del" data-act="del">Löschen</button></div>
         </details></div>`;
         }).join("")
-      : `<p class="muted">Keine Rezepte gefunden.</p>`;
+      : `<p class="muted">${this._tab === "all" ? "Keine Rezepte gefunden." : "In dieser Ansicht gibt es noch keine Rezepte."}</p>`;
+  }
+
+  _applyView() {
+    const t = this._tab;
+    this.querySelector("#v-recipes").hidden = t === "plan" || t === "cats";
+    this.querySelector("#v-plan").hidden = t !== "plan";
+    this.querySelector("#v-cats").hidden = t !== "cats";
   }
 
   _setTab(tab) {
     this._tab = tab;
-    this.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-    this.querySelector("#v-recipes").hidden = tab !== "recipes";
-    this.querySelector("#v-plan").hidden = tab !== "plan";
+    this._sub = null;
+    this._applyView();
+    this._renderTabs();
+    this._renderList();
+    this._renderAddCats();
     this._flash("");
+  }
+
+  // Zurück auf "Alle", falls die gewählte Kategorie nicht mehr existiert.
+  _fixView() {
+    const rs = this._recipes || [];
+    const t = this._tab;
+    const isCat = t.startsWith("cat:") && t !== "cat:none";
+    const cat = isCat && this._cats.find((c) => "cat:" + c.id === t);
+    if ((isCat && !cat) || (t === "cat:none" && !rs.some((r) => !r.category_id))) {
+      this._tab = "all";
+      this._sub = null;
+    } else if (this._sub && this._sub !== "none" && !(cat && cat.subs.some((x) => x.id === this._sub))) {
+      this._sub = null;
+    }
+    this._applyView();
+  }
+
+  _catOpts(sel) {
+    return `<option value="">Keine Kategorie</option>` + this._cats.map((c) => `<option value="${esc(c.id)}" ${c.id === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+  }
+
+  _subOpts(catId, sel) {
+    const c = this._cats.find((x) => x.id === catId);
+    return `<option value="">Keine Unterkategorie</option>` + (c ? c.subs : []).map((x) => `<option value="${esc(x.id)}" ${x.id === sel ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+  }
+
+  _fillSub(selId, catId, sel) {
+    const el = this.querySelector("#" + selId);
+    el.innerHTML = this._subOpts(catId, sel);
+    el.value = sel || "";
+    el.disabled = !catId;
+  }
+
+  _catPath(r) {
+    const c = this._cats.find((x) => x.id === r.category_id);
+    if (!c) return "";
+    const sub = c.subs.find((x) => x.id === r.subcategory_id);
+    return sub ? `${c.name} › ${sub.name}` : c.name;
+  }
+
+  _addCat() {
+    const c = this.querySelector("#acat").value;
+    const s = this.querySelector("#asub").value;
+    return { ...(c ? { category_id: c } : {}), ...(s ? { subcategory_id: s } : {}) };
+  }
+
+  _renderAddCats() {
+    const row = this.querySelector("#arow");
+    row.hidden = !this._cats.length;
+    if (!this._cats.length) return;
+    const catSel = this.querySelector("#acat");
+    const inCat = this._tab.startsWith("cat:") && this._tab !== "cat:none";
+    let cat = catSel.value;
+    let sub = this.querySelector("#asub").value;
+    if (inCat) {
+      cat = this._tab.slice(4);
+      sub = this._sub && this._sub !== "none" ? this._sub : "";
+    }
+    if (!this._cats.some((c) => c.id === cat)) cat = "";
+    catSel.innerHTML = this._catOpts(cat);
+    catSel.value = cat;
+    this._fillSub("asub", cat, sub);
+  }
+
+  _renderTabs() {
+    const rs = this._recipes || [];
+    const n = (f) => rs.filter(f).length;
+    const tab = (id, label, count) =>
+      `<button data-tab="${esc(id)}" class="${this._tab === id ? "active" : ""}">${esc(label)}${count === undefined ? "" : ` <span class="n">${count}</span>`}</button>`;
+    let html = tab("all", "Alle Rezepte", rs.length);
+    for (const c of this._cats) html += tab("cat:" + c.id, c.name, n((r) => r.category_id === c.id));
+    const none = n((r) => !r.category_id);
+    if (this._cats.length && none) html += tab("cat:none", "Ohne Kategorie", none);
+    html += tab("plan", "Wochenplan") + tab("cats", "⚙ Kategorien");
+    this.querySelector("#tabs").innerHTML = html;
+
+    const cat = this._tab.startsWith("cat:") && this._tab !== "cat:none" ? this._cats.find((c) => "cat:" + c.id === this._tab) : null;
+    const subs = this.querySelector("#subtabs");
+    if (cat && cat.subs.length) {
+      const inCat = rs.filter((r) => r.category_id === cat.id);
+      const chip = (id, label, count) =>
+        `<button data-sub="${esc(id)}" class="chip ${(this._sub || "") === id ? "active" : ""}">${esc(label)} <span class="n">${count}</span></button>`;
+      let h = chip("", "Alle", inCat.length);
+      for (const x of cat.subs) h += chip(x.id, x.name, inCat.filter((r) => r.subcategory_id === x.id).length);
+      const noSub = inCat.filter((r) => !r.subcategory_id).length;
+      if (noSub) h += chip("none", "Ohne Unterkategorie", noSub);
+      subs.innerHTML = h;
+    } else {
+      subs.innerHTML = "";
+    }
+  }
+
+  _inView(r) {
+    const t = this._tab;
+    if (t === "all") return true;
+    if (t === "cat:none") return !r.category_id;
+    if (r.category_id !== t.slice(4)) return false;
+    if (!this._sub) return true;
+    return this._sub === "none" ? !r.subcategory_id : r.subcategory_id === this._sub;
+  }
+
+  _renderCats() {
+    const rs = this._recipes || [];
+    const count = (f) => rs.filter(f).length;
+    const rows = this._cats
+      .map(
+        (c) => `
+      <div class="card" data-cat="${esc(c.id)}">
+        <div class="row"><b style="flex:1;min-width:140px">${esc(c.name)}</b><span class="muted">${count((r) => r.category_id === c.id)} Rezepte</span>
+          <button class="sec" data-act="csub">+ Unterkategorie</button><button class="sec" data-act="cren">Umbenennen</button><button class="del" data-act="cdel">Löschen</button></div>
+        ${c.subs.map((x) => `<div class="row" data-sub="${esc(x.id)}" style="margin-left:24px"><span style="flex:1;min-width:120px">↳ ${esc(x.name)}</span><span class="muted">${count((r) => r.subcategory_id === x.id)}</span>
+          <button class="sec" data-act="cren">Umbenennen</button><button class="del" data-act="cdel">✕</button></div>`).join("")}
+      </div>`
+      )
+      .join("");
+    this.querySelector("#cats").innerHTML = `
+      <p class="muted">Lege eigene Kategorien an (z. B. Kochen, Backen) und darunter Unterkategorien (z. B. Dessert, Kuchen, Eis). Beim Löschen bleiben die Rezepte erhalten.</p>
+      <div class="row"><input id="newcat" placeholder="Neue Kategorie …"><button data-act="cadd">Anlegen</button></div>
+      ${rows || `<p class="muted">Noch keine Kategorien.</p>`}`;
+  }
+
+  async _onCatsClick(e) {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const act = btn.dataset.act;
+    const id = (btn.closest("[data-sub]") || btn.closest("[data-cat]"))?.dataset.sub || btn.closest("[data-cat]")?.dataset.cat;
+    const cat = this._cats.find((c) => c.id === id);
+    const sub = this._cats.flatMap((c) => c.subs).find((x) => x.id === id);
+    const name = (cat || sub)?.name || "";
+    const reload = async (ok) => ok && (await this._load());
+
+    if (act === "cadd") {
+      const input = this.querySelector("#newcat");
+      if (!input.value.trim()) return this._flash("Bitte einen Namen eingeben.", true);
+      await reload(await this._call("add_category", { name: input.value.trim() }, null, "✓ Kategorie angelegt"));
+    } else if (act === "csub") {
+      const n = prompt(`Name der neuen Unterkategorie in „${name}“:`);
+      if (n && n.trim()) await reload(await this._call("add_category", { name: n.trim(), parent_id: id }, null, "✓ Unterkategorie angelegt"));
+    } else if (act === "cren") {
+      const n = prompt("Neuer Name:", name);
+      if (n && n.trim() && n.trim() !== name) await reload(await this._call("rename_category", { category_id: id, name: n.trim() }, null, "✓ Umbenannt"));
+    } else if (act === "cdel") {
+      const text = cat
+        ? `Kategorie „${name}“ mit allen Unterkategorien löschen? Die Rezepte bleiben erhalten.`
+        : `Unterkategorie „${name}“ löschen? Die Rezepte bleiben erhalten.`;
+      if (confirm(text)) await reload(await this._call("delete_category", { category_id: id }, null, "✓ Gelöscht"));
+    }
   }
 
   _renderPlan() {
@@ -306,7 +487,7 @@ class RecipeBookPanel extends HTMLElement {
       await reload(await this._call("remove_from_meal_plan", { slot }, null, true));
     } else if (act === "show") {
       this._open.add(entry.recipe_id);
-      this._setTab("recipes");
+      this._setTab("all");
       this.querySelector("#q").value = "";
       this._renderList();
       this.querySelector(`#list [data-id="${entry.recipe_id}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -339,6 +520,7 @@ class RecipeBookPanel extends HTMLElement {
             <label>Portionen (für die die Mengen unten gelten)</label>
             <input class="e-serv num" type="number" min="1" max="100" value="${r.servings}">
             <label>Link zum Reel / zur Quelle</label><input class="e-src" placeholder="https://www.instagram.com/reel/…" value="${esc(r.source_url || "")}">
+            ${this._cats.length ? `<label>Kategorie</label><div class="row"><select class="e-cat">${this._catOpts(r.category_id)}</select><select class="e-sub" ${r.category_id ? "" : "disabled"}>${this._subOpts(r.category_id, r.subcategory_id)}</select></div>` : ""}
             <label>Beschreibung</label><textarea class="e-desc">${esc(r.description)}</textarea>
             <label>Zutaten (eine pro Zeile)</label><textarea class="e-ing">${lines(r.ingredients)}</textarea>
             <label>Zubereitung (ein Schritt pro Zeile)</label><textarea class="e-ins">${lines(r.instructions)}</textarea>
@@ -416,6 +598,7 @@ class RecipeBookPanel extends HTMLElement {
         title: v(".e-title").trim(),
         servings,
         source_url: v(".e-src").trim(),
+        ...(card.querySelector(".e-cat") ? { category_id: v(".e-cat"), subcategory_id: v(".e-sub") } : {}),
         description: v(".e-desc"),
         ingredients: lines(".e-ing"),
         instructions: lines(".e-ins"),
@@ -431,8 +614,22 @@ class RecipeBookPanel extends HTMLElement {
     }
   }
 
-  _onChange(e) {
-    const cb = e.target.closest("input[type=checkbox][data-i]");
+  async _onChange(e) {
+    const t = e.target;
+    if (t.matches?.(".e-cat")) {
+      const sub = t.closest(".edit").querySelector(".e-sub");
+      sub.innerHTML = this._subOpts(t.value, "");
+      sub.disabled = !t.value;
+      return;
+    }
+    if (t.matches?.(".csel, .ssel")) {
+      const { r } = this._recipeOf(t) || {};
+      if (!r) return;
+      const data = t.matches(".csel") ? { recipe_id: r.id, category_id: t.value } : { recipe_id: r.id, subcategory_id: t.value };
+      if (await this._call("update_recipe", data, null, "✓ Kategorie gespeichert")) await this._load();
+      return;
+    }
+    const cb = t.closest("input[type=checkbox][data-i]");
     if (!cb) return;
     const { r } = this._recipeOf(cb) || {};
     if (!r) return;

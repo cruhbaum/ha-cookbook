@@ -103,6 +103,8 @@ def build_recipe(
         "author": author,
         "caption": caption,
         "servings": servings or detect_servings(caption) or DEFAULT_SERVINGS,
+        "category_id": None,
+        "subcategory_id": None,
         "created": datetime.now(timezone.utc).isoformat(),
         **parsed,
     }

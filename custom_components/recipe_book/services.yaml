@@ -26,6 +26,14 @@ add_from_instagram:
       required: false
       selector:
         boolean:
+    category_id:
+      required: false
+      selector:
+        text:
+    subcategory_id:
+      required: false
+      selector:
+        text:
 
 add_recipe:
   fields:
@@ -63,6 +71,14 @@ add_recipe:
       required: false
       selector:
         boolean:
+    category_id:
+      required: false
+      selector:
+        text:
+    subcategory_id:
+      required: false
+      selector:
+        text:
 
 update_recipe:
   fields:
@@ -105,6 +121,14 @@ update_recipe:
       selector:
         text:
           multiple: true
+    category_id:
+      required: false
+      selector:
+        text:
+    subcategory_id:
+      required: false
+      selector:
+        text:
 
 delete_recipe:
   fields:
@@ -188,3 +212,32 @@ meal_plan_to_todo:
       selector:
         entity:
           domain: todo
+
+add_category:
+  fields:
+    name:
+      required: true
+      selector:
+        text:
+    parent_id:
+      required: false
+      selector:
+        text:
+
+rename_category:
+  fields:
+    category_id:
+      required: true
+      selector:
+        text:
+    name:
+      required: true
+      selector:
+        text:
+
+delete_category:
+  fields:
+    category_id:
+      required: true
+      selector:
+        text:

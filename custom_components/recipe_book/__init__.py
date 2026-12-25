@@ -22,11 +22,14 @@ from .const import (
     PANEL_URL,
     SERVICE_ADD_FROM_INSTAGRAM,
     SERVICE_ADD_RECIPE,
+    SERVICE_ADD_CATEGORY,
     SERVICE_ADD_TO_PLAN,
     SERVICE_ADD_TO_TODO,
     SERVICE_CLEAR_PLAN,
+    SERVICE_DELETE_CATEGORY,
     SERVICE_DELETE_RECIPE,
     SERVICE_PLAN_TO_TODO,
+    SERVICE_RENAME_CATEGORY,
     SERVICE_REMOVE_FROM_PLAN,
     SERVICE_TRANSLATE_RECIPE,
     SERVICE_UPDATE_RECIPE,
@@ -53,6 +56,7 @@ def http_url(value) -> str:
 SERVINGS = vol.All(vol.Coerce(int), vol.Range(min=1, max=100))
 TAGS = vol.All(cv.ensure_list, [cv.string])
 
+CATEGORY_OPTS = {vol.Optional("category_id"): cv.string, vol.Optional("subcategory_id"): cv.string}
 TRANSLATE_OPTS = {vol.Optional("language"): cv.string, vol.Optional("translate"): cv.boolean}
 ADD_IG_SCHEMA = vol.Schema(
     {
@@ -60,6 +64,7 @@ ADD_IG_SCHEMA = vol.Schema(
         vol.Optional("servings"): SERVINGS,
         vol.Optional("tags", default=[]): TAGS,
         **TRANSLATE_OPTS,
+        **CATEGORY_OPTS,
     }
 )
 ADD_SCHEMA = vol.Schema(
@@ -70,6 +75,7 @@ ADD_SCHEMA = vol.Schema(
         vol.Optional("servings"): SERVINGS,
         vol.Optional("tags", default=[]): TAGS,
         **TRANSLATE_OPTS,
+        **CATEGORY_OPTS,
     }
 )
 LINES = vol.All(cv.ensure_list, [cv.string])
@@ -80,6 +86,7 @@ UPDATE_SCHEMA = vol.Schema(
         vol.Optional("description"): cv.string,
         vol.Optional("servings"): SERVINGS,
         vol.Optional("source_url"): http_url,
+        **CATEGORY_OPTS,
         vol.Optional("ingredients"): LINES,
         vol.Optional("instructions"): LINES,
         vol.Optional("tags"): LINES,
@@ -92,6 +99,9 @@ PLAN_ADD_SCHEMA = vol.Schema(
 )
 PLAN_REMOVE_SCHEMA = vol.Schema({vol.Required("slot"): SLOT})
 PLAN_TODO_SCHEMA = vol.Schema({vol.Required("entity_id"): cv.entity_id})
+ADD_CAT_SCHEMA = vol.Schema({vol.Required("name"): cv.string, vol.Optional("parent_id"): cv.string})
+RENAME_CAT_SCHEMA = vol.Schema({vol.Required("category_id"): cv.string, vol.Required("name"): cv.string})
+DELETE_CAT_SCHEMA = vol.Schema({vol.Required("category_id"): cv.string})
 DELETE_SCHEMA = vol.Schema({vol.Required("recipe_id"): cv.string})
 TODO_SCHEMA = vol.Schema(
     {
@@ -112,6 +122,9 @@ SERVICES = (
     SERVICE_REMOVE_FROM_PLAN,
     SERVICE_CLEAR_PLAN,
     SERVICE_PLAN_TO_TODO,
+    SERVICE_ADD_CATEGORY,
+    SERVICE_RENAME_CATEGORY,
+    SERVICE_DELETE_CATEGORY,
 )
 
 
@@ -173,6 +186,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 )
             await _translate(recipe, call.data.get("language") or hass.config.language)
 
+    def _categories(data) -> tuple[str | None, str | None]:
+        try:
+            return store.resolve_category(data.get("category_id"), data.get("subcategory_id"))
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+
     def _add(recipe: dict) -> ServiceResponse:
         store.add(recipe)
         hass.bus.async_fire(EVENT_RECIPE_ADDED, {"id": recipe["id"], "title": recipe["title"]})
@@ -187,6 +206,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             info["caption"], url, info["author"], info["shortcode"],
             call.data["tags"], servings=call.data.get("servings"),
         )
+        recipe["category_id"], recipe["subcategory_id"] = _categories(call.data)
         await _prepare(recipe, call)
         return _add(recipe)
 
@@ -198,6 +218,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             extra_tags=call.data["tags"], title=call.data.get("title"),
             servings=call.data.get("servings"),
         )
+        recipe["category_id"], recipe["subcategory_id"] = _categories(call.data)
         await _prepare(recipe, call)
         return _add(recipe)
 
@@ -214,8 +235,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return {"recipe": recipe}
 
     async def update_recipe(call: ServiceCall) -> None:
-        _get(call.data["recipe_id"])
+        recipe = _get(call.data["recipe_id"])
         changes: dict = {}
+        if "category_id" in call.data or "subcategory_id" in call.data:
+            if "category_id" in call.data:
+                cat_ref, sub_ref = call.data["category_id"], call.data.get("subcategory_id")
+            else:  # nur Unterkategorie ändern
+                cat_ref, sub_ref = recipe.get("category_id"), call.data["subcategory_id"]
+            changes["category_id"], changes["subcategory_id"] = _categories(
+                {"category_id": cat_ref, "subcategory_id": sub_ref}
+            )
         for key in ("title", "servings"):
             if key in call.data:
                 changes[key] = call.data[key]
@@ -231,6 +260,25 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if "tags" in call.data:
             changes["tags"] = sorted({t.strip().lstrip("#").lower() for t in call.data["tags"] if t.strip().lstrip("#")})
         store.update(call.data["recipe_id"], changes)
+
+    async def add_category(call: ServiceCall) -> ServiceResponse:
+        try:
+            item = store.category_add(call.data["name"], call.data.get("parent_id"))
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+        return {"category": item}
+
+    async def rename_category(call: ServiceCall) -> None:
+        try:
+            store.category_rename(call.data["category_id"], call.data["name"])
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+
+    async def delete_category(call: ServiceCall) -> None:
+        try:
+            store.category_delete(call.data["category_id"])
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
 
     async def delete_recipe(call: ServiceCall) -> None:
         rid = call.data["recipe_id"]
@@ -294,6 +342,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     reg(DOMAIN, SERVICE_ADD_RECIPE, add_recipe, ADD_SCHEMA, SupportsResponse.OPTIONAL)
     reg(DOMAIN, SERVICE_UPDATE_RECIPE, update_recipe, UPDATE_SCHEMA)
     reg(DOMAIN, SERVICE_DELETE_RECIPE, delete_recipe, DELETE_SCHEMA)
+    reg(DOMAIN, SERVICE_ADD_CATEGORY, add_category, ADD_CAT_SCHEMA, SupportsResponse.OPTIONAL)
+    reg(DOMAIN, SERVICE_RENAME_CATEGORY, rename_category, RENAME_CAT_SCHEMA)
+    reg(DOMAIN, SERVICE_DELETE_CATEGORY, delete_category, DELETE_CAT_SCHEMA)
     reg(DOMAIN, SERVICE_ADD_TO_PLAN, add_to_meal_plan, PLAN_ADD_SCHEMA)
     reg(DOMAIN, SERVICE_REMOVE_FROM_PLAN, remove_from_meal_plan, PLAN_REMOVE_SCHEMA)
     reg(DOMAIN, SERVICE_CLEAR_PLAN, clear_meal_plan)
@@ -335,7 +386,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 @callback
 def ws_list(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict) -> None:
     store: RecipeStore = hass.data[DOMAIN]["store"]
-    connection.send_result(msg["id"], {"recipes": store.sorted_recipes(), "plan": store.plan})
+    connection.send_result(msg["id"], {"recipes": store.sorted_recipes(), "plan": store.plan, "categories": store.categories})
 
 
 @websocket_api.websocket_command(
